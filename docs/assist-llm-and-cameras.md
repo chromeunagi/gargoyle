@@ -205,9 +205,16 @@ Connected via Home Assistant's native **Reolink** integration (DHCP-discovered o
 
 | Location | Device Model | Camera Entity (`fluent`) | Key Binary Sensors |
 | :--- | :--- | :--- | :--- |
-| **Front Door** | Reolink Video Doorbell PoE (+ Chime) | `camera.reolink_video_doorbell_poe_fluent` | `visitor`, `person`, `vehicle`, `pet`, `motion` |
+| **Front Door** | Reolink Video Doorbell PoE (+ Chime) | `camera.reolink_video_doorbell_poe_fluent` *(+ HD `camera.reolink_video_doorbell_poe_snapshots_clear`, 2560×1920)* | `visitor`, `person`, `vehicle`, `pet`, `motion` |
 | **Driveway** | RLC-833A | `camera.rlc_833a_fluent` | `person`, `vehicle`, `animal`, `motion` (+ Floodlight) |
 | **Backyard / Patio** | RLC-833A | `camera.rlc_833a_fluent_2` | `person`, `vehicle`, `animal`, `motion` (+ Floodlight) |
+
+### Automation: `automation.front_doorbell_ai_alert`
+
+Two-stage iOS push notification on `binary_sensor.reolink_video_doorbell_poe_visitor` (doorbell press, always immediate) or `binary_sensor.reolink_video_doorbell_poe_person` (`motion.detected`, 45s cooldown):
+1. **Stage 1 (<1s):** Sends an immediate time-sensitive push to `notify.mobile_app_sams_iphone_16_pro` with `tag: front-door-alert`, full **2560×1920 HD** image (`/api/camera_proxy/camera.reolink_video_doorbell_poe_snapshots_clear`), and `entity_id: camera.reolink_video_doorbell_poe_fluent` (long-press opens live feed).
+2. **Stage 2 (~3–6s):** Calls `ai_task.generate_data` (`ai_task.google_ai_task`, `models/gemini-helium`) for a crisp 1-sentence description of the porch (`continue_on_error: true`).
+3. **Stage 3 (Silent in-place update):** Re-sends to the same `tag: front-door-alert` with `push.sound: none`, silently replacing the banner text with the Gemini description with zero second buzz.
 
 ---
 
