@@ -1,15 +1,27 @@
 # OS files
 .DS_Store
 
-# Frigate specific bypasses
+# Frigate runtime & media storage
 frigate/storage/
-frigate/double-take/
 frigate/config/model_cache/
 frigate/mosquitto/data/
 frigate/mosquitto/log/
 frigate/.env
 
-# Frigate SQLite Databases
+# Frigate SQLite databases, runtime state & auto-generated secrets
 frigate/config/*.db
 frigate/config/*.db-shm
 frigate/config/*.db-wal
+frigate/config/.jwt_secret
+frigate/config/.vacuum
+frigate/config/.timeline
+frigate/config/.exports
+frigate/config/.search_stats.json
+frigate/config/backup_config.yaml
+frigate/config/go2rtc_homekit.yml
+
+# Double Take runtime data, training photos & secrets (keep config/config.yml tracked)
+frigate/double-take/*
+!frigate/double-take/config/
+frigate/double-take/config/*
+!frigate/double-take/config/config.yml

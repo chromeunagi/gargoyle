@@ -1,0 +1,10 @@
+mqtt:
+  host: mqtt
+  port: 1883
+
+frigate:
+  url: http://frigate:5000
+
+detectors:
+  deepstack:
+    url: http://codeproject-ai:32168
