@@ -67,3 +67,23 @@ services:
       - mqtt
       - codeproject-ai
       - frigate
+
+  wyoming-whisper:
+    container_name: wyoming-whisper
+    image: rhasspy/wyoming-whisper:latest
+    restart: unless-stopped
+    ports:
+      - "10300:10300"
+    volumes:
+      - ./wyoming-whisper:/data
+    command: --model base.en --language en --beam-size 1 --compute-type int8
+
+  wyoming-piper:
+    container_name: wyoming-piper
+    image: rhasspy/wyoming-piper:latest
+    restart: unless-stopped
+    ports:
+      - "10200:10200"
+    volumes:
+      - ./wyoming-piper:/data
+    command: --voice en_US-lessac-medium

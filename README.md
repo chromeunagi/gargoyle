@@ -12,6 +12,8 @@ Disaster-recovery repo and configuration for the Mac mini (Apple Silicon) home N
 | **Double Take** | OrbStack / Docker Compose | `3000` | OrbStack + `restart: unless-stopped` |
 | **CodeProject.AI** | OrbStack / Docker Compose | `32168` | OrbStack + `restart: unless-stopped` |
 | **FrigateDetector (ANE)** | Native macOS (`FrigateDetector.app`) | `5555` (ZMQ) | `daemons/com.gargoyle.frigatedetector.plist` |
+| **Wyoming Whisper (STT)** | OrbStack / Docker Compose | `10300` | OrbStack + `restart: unless-stopped` |
+| **Wyoming Piper (TTS)** | OrbStack / Docker Compose | `10200` | OrbStack + `restart: unless-stopped` |
 
 ## Documentation
 

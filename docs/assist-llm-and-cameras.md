@@ -26,10 +26,11 @@ Configured in Home Assistant under **Settings → Devices & Services → Google 
 
 ### Default Assist Pipeline (`Home Assistant`)
 
-- **Conversation agent:** `conversation.google_ai_conversation`
-- **Prefer local intents:** `false` (routes every request to Gemini for fuzzy entity matching and natural phrasing; toggle `true` anytime if you prefer instant offline local matching for simple on/off light commands)
-- **STT / TTS:** `stt.google_ai_stt` (`en-US`) / `tts.google_ai_tts` (`en-US`, voice `alnilam`)
-- **Key exposed entities:** lights, `weather.forecast_home` (Met.no local weather), `script.web_search`, `script.check_camera`
+- **STT:** `stt.faster_whisper` (`en`) — local Wyoming Whisper (`rhasspy/wyoming-whisper`, `base.en` int8, beam 1) running in Docker on the M4 Mac mini at `192.168.1.225:10300`
+- **Conversation agent:** `conversation.google_ai_conversation` (`models/gemini-2.5-flash`, `thinking_budget: 0`)
+- **Prefer local intents:** `true` (handles routine light/plug/lock commands locally in ~100–200ms with zero LLM round-trip; falls through to Gemini for natural queries, weather, camera vision, and live web search)
+- **TTS:** `tts.piper` (`en_US`, voice `en_US-lessac-medium`, streaming) — local Wyoming Piper (`rhasspy/wyoming-piper`) running in Docker on the M4 Mac mini at `192.168.1.225:10200`
+- **Expose new entities:** `false` (pruned to 18 curated entities with natural voice aliases: lamps, driveway/backyard string lights, floodlights, `lock.entry_way_encode_plus` Schlage Encode Plus, `weather.forecast_home`, `cover.garage_door`, HomePod, `script.web_search`, `script.check_camera`)
 
 ### Conversation Agent System Prompt
 

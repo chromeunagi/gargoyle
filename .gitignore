@@ -6,6 +6,8 @@ frigate/storage/
 frigate/config/model_cache/
 frigate/mosquitto/data/
 frigate/mosquitto/log/
+frigate/wyoming-whisper/
+frigate/wyoming-piper/
 frigate/.env
 
 # Frigate SQLite databases, runtime state & auto-generated secrets
