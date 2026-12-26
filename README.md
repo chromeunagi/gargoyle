@@ -1,6 +1,6 @@
 # Gargoyle
 
-Disaster-recovery repo and configuration for the Mac mini (Apple Silicon) home NVR + smart-home server running **Frigate NVR**, **Double Take + CodeProject.AI** facial recognition, **Mosquitto MQTT**, **Apple Neural Engine** object detection, and **Home Assistant OS (HAOS)**.
+Disaster-recovery repo and configuration for the Mac mini (Apple Silicon) home NVR + smart-home server running **Frigate NVR**, **Double Take + CodeProject.AI** facial recognition, **Mosquitto MQTT**, **Apple Neural Engine** object detection, **Home Assistant OS (HAOS)**, **Gemini Assist + Live Camera Vision**, and **Reolink PoE cameras**.
 
 ## Architecture & Port Map
 
@@ -17,6 +17,7 @@ Disaster-recovery repo and configuration for the Mac mini (Apple Silicon) home N
 
 - [**`SETUP_INSTRUCTIONS.md`**](SETUP_INSTRUCTIONS.md) — End-to-end fresh install / disaster recovery checklist.
 - [**`docs/home-assistant.md`**](docs/home-assistant.md) — Home Assistant OS VM setup, autostart LaunchAgent, backups, integrations, and password reset.
+- [**`docs/assist-llm-and-cameras.md`**](docs/assist-llm-and-cameras.md) — Gemini Assist pipeline, live Google Search & camera vision scripts, Reolink NVR cameras, iPhone Action Button, and `ha-mcp`.
 - [**`docs/frigate-and-faces.md`**](docs/frigate-and-faces.md) — Frigate NVR, Apple Silicon ANE detector, ONNX model, MQTT, Double Take, and CodeProject.AI setup.
 - [**`docs/troubleshooting.md`**](docs/troubleshooting.md) — Health checks and fixes for common reboot/daemon issues.
 
@@ -27,6 +28,7 @@ gargoyle/
 ├── README.md
 ├── SETUP_INSTRUCTIONS.md
 ├── docs/
+│   ├── assist-llm-and-cameras.md
 │   ├── home-assistant.md
 │   ├── frigate-and-faces.md
 │   └── troubleshooting.md

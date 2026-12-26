@@ -70,6 +70,7 @@ When connecting Home Assistant to the Docker services running on the Mac mini, u
 
 - **MQTT Integration:** Broker `<mac-mini-lan-ip>`, Port `1883` (anonymous auth enabled in `frigate/docker-compose.yml`).
 - **Frigate (HACS Integration):** URL `http://<mac-mini-lan-ip>:5000`.
+- **Google Gemini Assist, Reolink NVR & `ha-mcp`:** See [`docs/assist-llm-and-cameras.md`](assist-llm-and-cameras.md) for the Assist pipeline, `script.web_search`, `script.check_camera`, Reolink RLN8-410 entity mapping, iPhone Action Button setup, and Antigravity MCP config.
 
 ## Resetting a Forgotten Home Assistant Password
 

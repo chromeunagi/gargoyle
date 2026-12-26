@@ -52,6 +52,18 @@ lsof -iTCP:5555 -sTCP:LISTEN -n -P
   launchctl kickstart -k gui/$(id -u)/com.gargoyle.frigatedetector
   ```
 
+### Gemini Assist returns `400 INVALID_ARGUMENT` (`GetLiveContext`)
+- **Cause:** Outdated Home Assistant Core / `google-genai` SDK version (seen on HA Core `2026.1.3`).
+- **Fix:** Update Home Assistant Core to `2026.12.3+` (with a pre-update backup).
+
+### Gemini returns `503 UNAVAILABLE` or `429 RESOURCE_EXHAUSTED` (Search grounding)
+- **Cause:** Free Tier Google AI Studio keys have `0` quota for Google Search grounding and are aggressively throttled during demand spikes; newer models (`gemini-helium`) can also experience temporary demand spikes.
+- **Fix:** Link a Google Cloud Billing account (Paid Tier 1) in Google AI Studio. For low-latency voice Assist, use `models/gemini-2.5-flash` (`thinking_budget: 0`), and keep `models/gemini-helium` on `ai_task.google_ai_task` for camera vision.
+
+### Reolink HA integration rejects password (`invalid_auth`)
+- **Cause:** `frigate/.env` escapes literal `$` characters as `$$` for Docker Compose, whereas Home Assistant's Reolink config flow expects the raw unescaped password.
+- **Fix:** Enter the actual Reolink password with a single `$` in Home Assistant.
+
 ### Checking Logs
 - **FrigateDetector LaunchAgent:** `/tmp/frigatedetector.log`, `/tmp/frigatedetector.err`, and `~/Library/Logs/FrigateDetector/FrigateDetector.log`
 - **HAOS autostart LaunchAgent:** `/tmp/homeassistant-vm.log`, `/tmp/homeassistant-vm.err`
