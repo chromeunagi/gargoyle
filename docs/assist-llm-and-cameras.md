@@ -26,10 +26,10 @@ Configured in Home Assistant under **Settings → Devices & Services → Google 
 
 ### Default Assist Pipeline (`Home Assistant`)
 
-- **STT:** `stt.faster_whisper` (`en`) — local Wyoming Whisper (`rhasspy/wyoming-whisper`, `base.en` int8, beam 1) running in Docker on the M4 Mac mini at `192.168.1.225:10300`
+- **STT:** `stt.faster_whisper` (`en`) — local Wyoming Whisper (`rhasspy/wyoming-whisper`, `distil-medium.en` int8, beam 3) running in Docker on the M4 Mac mini at `192.168.1.225:10300`
 - **Conversation agent:** `conversation.google_ai_conversation` (`models/gemini-2.5-flash`, `thinking_budget: 0`)
 - **Prefer local intents:** `true` (handles routine light/plug/lock commands locally in ~100–200ms with zero LLM round-trip; falls through to Gemini for natural queries, weather, camera vision, and live web search)
-- **TTS:** `tts.piper` (`en_US`, voice `en_US-lessac-medium`, streaming) — local Wyoming Piper (`rhasspy/wyoming-piper`) running in Docker on the M4 Mac mini at `192.168.1.225:10200`
+- **TTS:** `tts.wyoming_one` (`en`, voice `kokoro-en-heart` / `af_heart`, 24 kHz streaming) — native ARM64 Rust ONNX engine (`ghcr.io/joey-zhou/wyoming-one`, Kokoro-82M) running in Docker on the M4 Mac mini at `192.168.1.225:10400` (latency HUD at `http://localhost:8090`; alternative Kokoro voices: `kokoro-en-bella`, `kokoro-en-adam`)
 - **Expose new entities:** `false` (pruned to 18 curated entities with natural voice aliases: lamps, driveway/backyard string lights, floodlights, `lock.entry_way_encode_plus` Schlage Encode Plus, `weather.forecast_home`, `cover.garage_door`, HomePod, `script.web_search`, `script.check_camera`)
 
 ### Conversation Agent System Prompt

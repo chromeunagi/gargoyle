@@ -76,7 +76,26 @@ services:
       - "10300:10300"
     volumes:
       - ./wyoming-whisper:/data
-    command: --model base.en --language en --beam-size 1 --compute-type int8
+    command: >-
+      --model distil-medium.en
+      --language en
+      --beam-size 3
+      --compute-type int8
+
+  wyoming-one:
+    container_name: wyoming-one
+    image: ghcr.io/joey-zhou/wyoming-one:latest
+    restart: unless-stopped
+    ports:
+      - "10400:10400"
+      - "8090:8090"
+    volumes:
+      - ./wyoming-one/models:/app/models
+      - ./wyoming-one/data:/app/data
+    environment:
+      - WYOMING_ONE_HOST=0.0.0.0
+      - WYOMING_PORT=10400
+      - HUD_PORT=8090
 
   wyoming-piper:
     container_name: wyoming-piper
