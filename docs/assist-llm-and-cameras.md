@@ -18,7 +18,7 @@ Configured in Home Assistant under **Settings → Devices & Services → Google 
 | :--- | :--- | :--- | :--- |
 | `conversation.google_ai_conversation` | `models/gemini-2.5-flash` | `llm_hass_api: ["assist"]`, `thinking_budget: 0`, Search off | Primary Assist agent (fast ~1.4s voice & tool calling) |
 | `conversation.google_ai_web_search` | `models/gemini-2.5-flash` | `llm_hass_api: []`, `thinking_budget: 0`, `enable_google_search_tool: true` | Dedicated real-time Google Search agent called by `script.web_search` |
-| `ai_task.google_ai_task` | `models/gemini-helium` | `thinking_level: low` | Multimodal vision for live camera snapshot inspection & summaries |
+| `ai_task.google_ai_task` | `models/gemini-2.5-flash` | `thinking_budget: 0` | Fast (~1.5s) multimodal vision for live camera checks & doorbell alerts |
 | `stt.google_ai_stt` | Google AI STT | `en-US` | Speech-to-text for Assist |
 | `tts.google_ai_tts` | Google AI TTS | `en-US`, voice `alnilam` | Text-to-speech for Assist |
 
@@ -76,9 +76,9 @@ sequence:
     response_variable: answer
 ```
 
-### `script.check_camera` (On-Demand Live Camera Vision)
+### `script.check_camera` (On-Demand Live Camera Vision + Face Reference)
 
-Allows asking Assist *"Who is at the front door?"*, *"How many cars are in the driveway?"*, *"Check the backyard"*, or *"Check all cameras"*.
+Allows asking Assist *"Who is at the front door?"*, *"How many cars are in the driveway?"*, *"Check the backyard"*, or *"Check all cameras"*. Attaches `camera.reference_sam` (a HA Generic Camera pointing to Sam's trained headshot served locally by Double Take on the Mac mini) alongside the live camera frame so Gemini recognizes Sam by name.
 
 ```yaml
 alias: Check Camera
@@ -212,9 +212,9 @@ Connected via Home Assistant's native **Reolink** integration (DHCP-discovered o
 ### Automation: `automation.front_doorbell_ai_alert`
 
 Two-stage iOS push notification on `binary_sensor.reolink_video_doorbell_poe_visitor` (doorbell press, always immediate) or `binary_sensor.reolink_video_doorbell_poe_person` (`motion.detected`, 45s cooldown):
-1. **Stage 1 (<1s):** Sends an immediate time-sensitive push to `notify.mobile_app_sams_iphone_16_pro` with `tag: front-door-alert`, full **2560×1920 HD** image (`/api/camera_proxy/camera.reolink_video_doorbell_poe_snapshots_clear`), and `entity_id: camera.reolink_video_doorbell_poe_fluent` (long-press opens live feed).
-2. **Stage 2 (~3–6s):** Calls `ai_task.generate_data` (`ai_task.google_ai_task`, `models/gemini-helium`) for a crisp 1-sentence description of the porch (`continue_on_error: true`).
-3. **Stage 3 (Silent in-place update):** Re-sends to the same `tag: front-door-alert` with `push.sound: none`, silently replacing the banner text with the Gemini description with zero second buzz.
+1. **Stage 1 (<1s):** Sends an immediate time-sensitive push to `notify.mobile_app_sams_iphone_16_pro` with `tag: front-door-alert` and the lightweight `fluent` snapshot (`/api/camera_proxy/camera.reolink_video_doorbell_poe_fluent`) so the lock-screen banner pops immediately.
+2. **Stage 2 (~1.5–2s):** Calls `ai_task.generate_data` (`ai_task.google_ai_task`, `models/gemini-2.5-flash`, `thinking_budget: 0`) attaching `camera.reference_sam` + `camera.reolink_video_doorbell_poe_fluent` (`continue_on_error: true`) so Gemini identifies Sam by name or describes visitors/packages.
+3. **Stage 3 (Silent in-place update):** Re-sends to the same `tag: front-door-alert` with `push.sound: none`, silently replacing the banner text with the Gemini description, upgrading the image to full **2560×1920 HD** (`/api/camera_proxy/camera.reolink_video_doorbell_poe_snapshots_clear`), and attaching `entity_id: camera.reolink_video_doorbell_poe_fluent` for long-press live video.
 
 ---
 

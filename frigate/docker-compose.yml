@@ -24,9 +24,29 @@ services:
     container_name: mqtt
     image: eclipse-mosquitto:2
     restart: unless-stopped
+    env_file:
+      - .env
     ports:
       - "1883:1883"
-    command: sh -c "echo 'listener 1883' > /mosquitto/config/mosquitto.conf && echo 'allow_anonymous true' >> /mosquitto/config/mosquitto.conf && mosquitto -c /mosquitto/config/mosquitto.conf"
+    command:
+      - sh
+      - -c
+      - |
+        printf '%s\n' \
+          'listener 1883' \
+          'allow_anonymous true' \
+          'connection haos-bridge' \
+          'address 192.168.1.209:1883' \
+          "remote_username $${HA_MQTT_USER}" \
+          "remote_password $${HA_MQTT_PASSWORD}" \
+          'topic double-take/# out 0' \
+          'topic frigate/events out 0' \
+          'topic frigate/+/person out 0' \
+          'topic frigate/+/dog out 0' \
+          'topic frigate/+/car out 0' \
+          'topic homeassistant/# out 0' \
+          > /mosquitto/config/mosquitto.conf
+        exec mosquitto -c /mosquitto/config/mosquitto.conf
 
   codeproject-ai:
     container_name: codeproject-ai

@@ -15,10 +15,12 @@ All four services use `restart: unless-stopped` so OrbStack brings them back aut
 
 ## Frigate Configuration & Secrets
 
-- Main config: [`frigate/config/config.yml`](../frigate/config/config.yml)
+- Main config: [`frigate/config/config.yml`](../frigate/config/config.yml) — monitors all 3 Reolink NVR channels (`driveway` ch01, `backyard` ch02, `doorbell` ch03) with `snapshots: enabled: true` so Double Take receives person snapshots.
 - Secrets live in `frigate/.env` (gitignored). Start from [`frigate/.env.example`](../frigate/.env.example):
   ```env
   FRIGATE_REOLINK_PASSWORD=your_password_here
+  HA_MQTT_USER=gargoyle
+  HA_MQTT_PASSWORD=your_haos_mosquitto_bridge_password_here
   ```
 - Frigate auto-generates `frigate/config/.jwt_secret` and its SQLite DBs (`frigate.db*`) on first boot — do not commit them.
 
@@ -59,3 +61,4 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.gargoyle.frigatedete
   - CodeProject.AI (DeepStack-compatible API): `http://codeproject-ai:32168`
 - **CodeProject.AI fresh setup:** Open `http://localhost:32168` and verify the **Face Processing** module is installed and running.
 - **Face training photos (not stored in Git):** Training images live under `frigate/double-take/train/<person>/`. Back up that folder separately if you want to restore face recognition without re-training in the Double Take UI (`http://localhost:3000`).
+- **MQTT Bridge to Home Assistant:** The Docker `mqtt` container in `frigate/docker-compose.yml` runs a one-way Mosquitto bridge (`haos-bridge`) into the HAOS `core_mosquitto` broker (`192.168.1.209:1883`) using `HA_MQTT_USER` / `HA_MQTT_PASSWORD` from `frigate/.env`. It forwards `double-take/#`, `frigate/events`, `frigate/+/{person,dog,car}`, and `homeassistant/#` (MQTT discovery) without touching Zigbee2MQTT topics inside HAOS.
