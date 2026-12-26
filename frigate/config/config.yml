@@ -38,6 +38,14 @@ go2rtc:
       - rtsp://admin:{FRIGATE_REOLINK_PASSWORD}@192.168.1.234:554/h264Preview_01_main
     cam1_sub:
       - rtsp://admin:{FRIGATE_REOLINK_PASSWORD}@192.168.1.234:554/h264Preview_01_sub
+    backyard_main:
+      - rtsp://admin:{FRIGATE_REOLINK_PASSWORD}@192.168.1.234:554/h264Preview_02_main
+    backyard_sub:
+      - rtsp://admin:{FRIGATE_REOLINK_PASSWORD}@192.168.1.234:554/h264Preview_02_sub
+    doorbell_main:
+      - rtsp://admin:{FRIGATE_REOLINK_PASSWORD}@192.168.1.234:554/h264Preview_03_main
+    doorbell_sub:
+      - rtsp://admin:{FRIGATE_REOLINK_PASSWORD}@192.168.1.234:554/h264Preview_03_sub
 
 cameras:
   driveway:
@@ -64,3 +72,35 @@ cameras:
     motion:
       mask: 
         0.141,0.306,0.345,0.235,0.419,0.3,0.437,0.454,0.467,0.667,0.27,0.948,0.125,0.807,0.087,0.63,0.097,0.435
+
+  backyard:
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/backyard_main
+          input_args: preset-rtsp-restream
+          roles:
+            - record
+        - path: rtsp://127.0.0.1:8554/backyard_sub
+          input_args: preset-rtsp-restream
+          roles:
+            - detect
+    objects:
+      track:
+        - person
+        - dog
+
+  doorbell:
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/doorbell_main
+          input_args: preset-rtsp-restream
+          roles:
+            - record
+        - path: rtsp://127.0.0.1:8554/doorbell_sub
+          input_args: preset-rtsp-restream
+          roles:
+            - detect
+    objects:
+      track:
+        - person
+        - dog
