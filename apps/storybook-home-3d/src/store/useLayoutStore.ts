@@ -245,7 +245,8 @@ const initialFloor = (): FloorLevel => {
   return 2;
 };
 
-export const useLayoutStore = create<LayoutStore>((set, get) => ({
+const createLayoutStore = () =>
+  create<LayoutStore>((set, get) => ({
   loaded: false,
   editMode: typeof window !== 'undefined' && sessionStorage.getItem(SS_EDIT_MODE_KEY) === '1',
   activeFloor: initialFloor(),
@@ -666,6 +667,14 @@ export const useLayoutStore = create<LayoutStore>((set, get) => ({
     scheduleSave(get, set);
   },
 }));
+
+type LayoutStoreHook = ReturnType<typeof createLayoutStore>;
+const LAYOUT_STORE_GLOBAL_KEY = '__storybook_layout_store__';
+const globalLayoutScope = globalThis as typeof globalThis & {
+  [LAYOUT_STORE_GLOBAL_KEY]?: LayoutStoreHook;
+};
+export const useLayoutStore: LayoutStoreHook =
+  (globalLayoutScope[LAYOUT_STORE_GLOBAL_KEY] ??= createLayoutStore());
 
 if (typeof window !== 'undefined') {
   queueMicrotask(() => {

@@ -591,7 +591,8 @@ async function attachConnectionToStore(
   }));
 }
 
-export const useHomeStore = create<HomeStore>((set, get) => ({
+const createHomeStore = () =>
+  create<HomeStore>((set, get) => ({
   connectionMode: 'preview',
   autoConnectDone: false,
   haUrl: initialSavedUrl(),
@@ -1599,3 +1600,11 @@ export const useHomeStore = create<HomeStore>((set, get) => ({
     });
   },
 }));
+
+type HomeStoreHook = ReturnType<typeof createHomeStore>;
+const HOME_STORE_GLOBAL_KEY = '__storybook_home_store__';
+const globalHomeScope = globalThis as typeof globalThis & {
+  [HOME_STORE_GLOBAL_KEY]?: HomeStoreHook;
+};
+export const useHomeStore: HomeStoreHook =
+  (globalHomeScope[HOME_STORE_GLOBAL_KEY] ??= createHomeStore());
