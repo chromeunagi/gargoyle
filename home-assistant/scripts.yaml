@@ -1,0 +1,317 @@
+# Home Assistant Scripts Snapshot (exported 2026-12-30)
+# Clean, secret-free disaster-recovery export of all 3 custom scripts.
+
+check_camera:
+  alias: Check Camera
+  description: Look at a live snapshot from one or all home security cameras (front_door, driveway, backyard,
+    or all) using AI vision (recognizing Sam by name) to answer questions like who is at the door, whether
+    packages or cars are present, or what is happening outside.
+  fields:
+    camera:
+      default: front_door
+      description: 'Which camera to inspect: front_door (doorbell/porch), driveway (cars/street/stairs),
+        backyard (patio/hot tub), or all (all three cameras).'
+      name: Camera
+      required: true
+      selector:
+        select:
+          options:
+          - front_door
+          - driveway
+          - backyard
+          - all
+    question:
+      default: Briefly describe what you see in 1-2 plain-text sentences suitable to be spoken aloud.
+        Mention any people, packages, vehicles, or pets, or say if it looks quiet.
+      description: What to look for or answer about the camera view.
+      name: Question
+      required: false
+      selector:
+        text: {}
+  mode: parallel
+  sequence:
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ camera == ''driveway'' }}'
+      sequence:
+      - action: ai_task.generate_data
+        data:
+          attachments:
+          - media_content_id: media-source://camera/camera.reference_sam
+            media_content_type: image/jpeg
+          - media_content_id: media-source://camera/camera.rlc_833a_fluent
+            media_content_type: image/jpeg
+          entity_id: ai_task.google_ai_task
+          instructions: 'Image 1 is a reference photo of Sam (the homeowner). Image 2 is the live Driveway
+            security camera. Never describe Image 1; if someone in Image 2 looks like Sam, call him Sam.
+            Answer in 1-2 concise plain-text sentences suitable to be spoken aloud: {{ question | default(''Briefly
+            describe what you see, including any people, cars, or activity.'', true) }}'
+          task_name: Driveway camera check
+        response_variable: camera_result
+      - response_variable: camera_result
+        stop: Driveway camera checked
+    - conditions:
+      - condition: template
+        value_template: '{{ camera == ''backyard'' }}'
+      sequence:
+      - action: ai_task.generate_data
+        data:
+          attachments:
+          - media_content_id: media-source://camera/camera.reference_sam
+            media_content_type: image/jpeg
+          - media_content_id: media-source://camera/camera.rlc_833a_fluent_2
+            media_content_type: image/jpeg
+          entity_id: ai_task.google_ai_task
+          instructions: 'Image 1 is a reference photo of Sam (the homeowner). Image 2 is the live Backyard/Patio
+            security camera. Never describe Image 1; if someone in Image 2 looks like Sam, call him Sam.
+            Answer in 1-2 concise plain-text sentences suitable to be spoken aloud: {{ question | default(''Briefly
+            describe what you see, including any people, pets, or activity.'', true) }}'
+          task_name: Backyard camera check
+        response_variable: camera_result
+      - response_variable: camera_result
+        stop: Backyard camera checked
+    - conditions:
+      - condition: template
+        value_template: '{{ camera == ''all'' }}'
+      sequence:
+      - action: ai_task.generate_data
+        data:
+          attachments:
+          - media_content_id: media-source://camera/camera.reference_sam
+            media_content_type: image/jpeg
+          - media_content_id: media-source://camera/camera.reolink_video_doorbell_poe_fluent
+            media_content_type: image/jpeg
+          - media_content_id: media-source://camera/camera.rlc_833a_fluent
+            media_content_type: image/jpeg
+          - media_content_id: media-source://camera/camera.rlc_833a_fluent_2
+            media_content_type: image/jpeg
+          entity_id: ai_task.google_ai_task
+          instructions: 'Image 1 is a reference photo of Sam (the homeowner). Images 2-4 are live home
+            security cameras in order: 2) Front Door, 3) Driveway, 4) Backyard/Patio. Never describe Image
+            1; if someone in Images 2-4 looks like Sam, call him Sam. Give a concise plain-text summary
+            suitable to be spoken aloud answering: {{ question | default(''What is happening outside around
+            the house?'', true) }}'
+          task_name: All cameras check
+        response_variable: camera_result
+      - response_variable: camera_result
+        stop: All cameras checked
+    default:
+    - action: ai_task.generate_data
+      data:
+        attachments:
+        - media_content_id: media-source://camera/camera.reference_sam
+          media_content_type: image/jpeg
+        - media_content_id: media-source://camera/camera.reolink_video_doorbell_poe_fluent
+          media_content_type: image/jpeg
+        entity_id: ai_task.google_ai_task
+        instructions: 'Image 1 is a reference photo of Sam (the homeowner). Image 2 is the live Front
+          Door (doorbell) camera. Never describe Image 1; if someone in Image 2 looks like Sam, call him
+          Sam. Answer in 1-2 concise plain-text sentences suitable to be spoken aloud: {{ question | default(''Who
+          or what is at the front door? Mention any people, packages, or pets.'', true) }}'
+        task_name: Front door camera check
+      response_variable: camera_result
+    - response_variable: camera_result
+      stop: Front door camera checked
+scan_driveway_fleet:
+  alias: Scan Driveway Fleet
+  description: Snapshots the live Driveway RLC-833A Fluent camera with Gemini 3.5 Flash-Lite, identifies
+    which household vehicles (Miata, Rivian R2, CX-9, guest, or none) are parked in the 2-wide bays, rear-blocker
+    apron, and visible street curb, increments the daily scan counter, and updates input_text.driveway_cars_state.
+  fields:
+    source:
+      default: auto
+      description: Trigger source tag recorded in the state JSON (e.g. auto, manual, lock, doorbell, garage,
+        vehicle, periodic, 3d_app).
+      name: Source
+      required: false
+      selector:
+        text: {}
+  icon: mdi:car-search
+  mode: single
+  sequence:
+  - below: 100
+    condition: numeric_state
+    entity_id: counter.driveway_scans_today
+    note: Hard daily circuit-breaker cap (100 scans/day max) so noisy triggers can never run up API costs.
+  - action: counter.increment
+    note: Count every Gemini Flash-Lite driveway scan against today's 100-scan budget.
+    target:
+      entity_id: counter.driveway_scans_today
+  - action: timer.start
+    note: Start the 10-minute person cooldown and reset the 30m daytime / 2h sleepy-time periodic scan
+      clock after every scan.
+    target:
+      entity_id: timer.driveway_ai_cooldown
+  - action: ai_task.generate_data
+    continue_on_error: true
+    data:
+      attachments:
+      - media_content_id: media-source://camera/camera.rlc_833a_fluent
+        media_content_type: image/jpeg
+      entity_id: ai_task.google_ai_driveway_lite
+      instructions: |-
+        You are inspecting an overhead driveway security camera mounted on the front garage wall looking outward toward the diagonal asphalt street (Sierra Point Rd). A solid white painted line marks the near edge of the street.
+
+        Classify 4 parking zones (3 concrete driveway zones INSIDE the white street line + 1 street-curb zone ACROSS/ALONG the dark asphalt street):
+        Look at the concrete expansion joint crack with green moss/weeds running down the center of the tan concrete driveway, dividing it into LEFT (tree side) and RIGHT (white stair retaining wall side):
+        1) image_left_by_tree (LEFT concrete driveway lane, inside the white line beside the small tree & paver bed): ANY vehicle parked on the LEFT side of the center concrete seam next to the tree MUST go in image_left_by_tree (never in upper_apron_blocker, even if it is a long SUV).
+        2) image_right_by_stairs (RIGHT front concrete bay, inside the white line beside the white concrete stair retaining wall near the bottom-right): the car parked closest to the bottom-right on the stairs side of the center seam.
+        3) upper_apron_blocker (tandem rear blocker on concrete behind image_right_by_stairs, still INSIDE the white street line): ONLY occupied when a SECOND car on the stairs/upper-center concrete apron is parked BEHIND image_right_by_stairs closer to the white street line / STOP sign, blocking the front car(s) in. If there is only 1 car on the right/stairs side and 1 car on the left/tree side (2 cars side-by-side), upper_apron_blocker MUST be 'none'!
+        4) street_curb_car (ACROSS / ALONG the dark asphalt street BEYOND the solid white painted street line, typically parked parallel to the far curb in the upper-left / middle-left of the image behind the small yellow-leafed tree): identify if one of our household cars ('cx9', 'rivian_r2', 'miata') or a clearly stationary curb-parked 'guest' vehicle is parked parallel along the street curb in full view. Ignore tiny distant cars tucked inside neighbors' far upper driveways at the very top edge, and ignore cars actively driving down the middle of the road with motion blur/headlights. Return 'none' if the street curb is empty.
+
+        Identify which car is in each zone:
+        - 'miata': compact silver 2-door convertible roadster with a matte-black cloth soft-top (shorter than an SUV).
+        - 'rivian_r2': boxy dark forest-green SUV with a large smooth dark rectangular panoramic glass roof, black roof-pillar trim, and no roof crossbars.
+        - 'cx9': Soul Red (metallic red in daylight; medium-dark grey in grayscale infrared night vision) rounded 3-row Mazda crossover SUV with a bright chrome side-window trim outline, sloped rear D-pillar window, and silver roof rails / two horizontal roof crossbars. (Note: in black-and-white IR night vision, colors are absent — identify 'cx9' vs 'rivian_r2' vs 'miata' by body shape, roof glass/crossbars, and chrome window trim rather than defaulting to 'guest'.)
+        - 'guest': another vehicle clearly parked in that zone.
+        - 'none': empty in that zone.
+
+        For driveway directions (image_left_dir, image_right_dir, upper_apron_dir):
+        - Return 'in' (nose-in toward garage) if the front hood, side mirrors, and front windshield point toward the BOTTOM / BOTTOM-RIGHT edge of the image (toward the house).
+        - Return 'out' (backed-in toward street) ONLY if the front hood, side mirrors, and headlights point UP / TOP-LEFT toward the street.
+        - Use 'in' when zone is 'none'.
+
+        For street_curb_dir (direction of street_curb_car along the diagonal street):
+        - Return 'left' if the car's front hood, grille, and front windshield point toward the BOTTOM-LEFT along the street (away from the STOP sign).
+        - Return 'right' if the car's front hood, grille, and front windshield point toward the TOP-RIGHT along the street (toward the STOP sign).
+        - Use 'left' when street_curb_car is 'none'.
+
+        Set confident=true unless the camera view is too dark/obscured to tell or a car is mid-maneuver across the white street line.
+      structure:
+        confident:
+          description: True if the parking zones can be clearly classified; false if severely obscured
+            or mid-maneuver across the white street line.
+          required: true
+          selector:
+            boolean: {}
+        image_left_by_tree:
+          description: Vehicle parked in the LEFT concrete driveway lane beside the small tree.
+          required: true
+          selector:
+            select:
+              options:
+              - none
+              - miata
+              - rivian_r2
+              - cx9
+              - guest
+        image_left_dir:
+          description: Facing direction of vehicle in image_left_by_tree ('in' = toward bottom/house,
+            'out' = toward street).
+          required: true
+          selector:
+            select:
+              options:
+              - in
+              - out
+        image_right_by_stairs:
+          description: Vehicle parked in the RIGHT concrete driveway bay beside the white stair retaining
+            wall.
+          required: true
+          selector:
+            select:
+              options:
+              - none
+              - miata
+              - rivian_r2
+              - cx9
+              - guest
+        image_right_dir:
+          description: Facing direction of vehicle in image_right_by_stairs ('in' = toward bottom/house,
+            'out' = toward street).
+          required: true
+          selector:
+            select:
+              options:
+              - in
+              - out
+        street_curb_car:
+          description: Stationary vehicle parked parallel along the asphalt street curb beyond the white
+            painted road line (especially upper-left behind the street tree), or 'none'.
+          required: true
+          selector:
+            select:
+              options:
+              - none
+              - miata
+              - rivian_r2
+              - cx9
+              - guest
+        street_curb_dir:
+          description: Facing direction of street_curb_car along the diagonal street ('left' = front hood
+            points bottom-left away from STOP sign, 'right' = front hood points top-right toward STOP
+            sign).
+          required: true
+          selector:
+            select:
+              options:
+              - left
+              - right
+        upper_apron_blocker:
+          description: Additional vehicle parked on concrete behind image_right_by_stairs blocking front
+            car(s) in, or 'none'.
+          required: true
+          selector:
+            select:
+              options:
+              - none
+              - miata
+              - rivian_r2
+              - cx9
+              - guest
+        upper_apron_dir:
+          description: Facing direction of vehicle in upper_apron_blocker ('in' = toward bottom/house,
+            'out' = toward street).
+          required: true
+          selector:
+            select:
+              options:
+              - in
+              - out
+      task_name: Driveway and street fleet detection
+    note: Classify all 3 driveway slots plus visible street curb parking deterministically with Gemini
+      3.5 Flash-Lite.
+    response_variable: fleet_scan
+  - if:
+    - condition: template
+      value_template: '{{ fleet_scan is defined and fleet_scan.data is mapping and (fleet_scan.data.confident
+        | default(false)) }}'
+    note: Map camera-right (stairs) -> fl, camera-left (tree) -> fr, upper apron -> rb, street curb ->
+      st, and persist compact JSON state.
+    then:
+    - action: input_text.set_value
+      data:
+        value: '{{ {''fl'': fleet_scan.data.image_right_by_stairs | default(''none''), ''fl_dir'': fleet_scan.data.image_right_dir
+          | default(''in''), ''fr'': fleet_scan.data.image_left_by_tree | default(''none''), ''fr_dir'':
+          fleet_scan.data.image_left_dir | default(''in''), ''rb'': fleet_scan.data.upper_apron_blocker
+          | default(''none''), ''rb_dir'': fleet_scan.data.upper_apron_dir | default(''in''), ''st'':
+          fleet_scan.data.street_curb_car | default(''none''), ''st_dir'': fleet_scan.data.street_curb_dir
+          | default(''left''), ''src'': source | default(''auto'', true), ''updated'': now().strftime(''%H:%M'')}
+          | to_json }}'
+      target:
+        entity_id: input_text.driveway_cars_state
+web_search:
+  alias: Web Search
+  description: Search the live web via Google Search for current facts, news, sports scores, store hours,
+    or anything outside Home Assistant.
+  fields:
+    query:
+      description: The question or search query to look up on Google Search.
+      name: Query
+      required: true
+      selector:
+        text: {}
+  mode: parallel
+  sequence:
+  - action: conversation.process
+    data:
+      agent_id: conversation.google_ai_web_search
+      text: '{{ query }}'
+    note: Delegate live web lookup to the Google-Search-enabled Gemini conversation agent.
+    response_variable: search_result
+  - variables:
+      answer:
+        result: '{{ search_result.response.speech.plain.speech }}'
+  - response_variable: answer
+    stop: Web search completed

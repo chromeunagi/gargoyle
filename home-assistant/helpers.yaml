@@ -1,0 +1,75 @@
+# Home Assistant Storage Helpers Snapshot (exported 2026-12-30)
+# Reference & disaster-recovery backup of all custom UI/storage helpers.
+# Recreate via Settings -> Devices & Services -> Helpers (or ha_config_set_helper).
+
+counter:
+  driveway_scans_today:
+    name: Driveway Scans Today
+    initial: 0
+    minimum: 0
+    maximum: 100
+    step: 1
+    restore: true
+
+timer:
+  front_door_alert_cooldown:
+    name: Front Door Alert Cooldown
+    duration: "0:00:45"
+    restore: false
+  driveway_ai_cooldown:
+    name: Driveway AI Cooldown
+    duration: "0:10:00"
+    restore: true
+
+input_text:
+  front_door_crop_params:
+    name: Front Door Crop Params
+    initial: "frame=1"
+    min: 0
+    max: 255
+    mode: text
+  driveway_cars_state:
+    name: Driveway Cars State
+    min: 0
+    max: 255
+    mode: text
+
+input_number:
+  bedroom_blinds_low_stop:
+    name: Bedroom Blinds Low Stop
+    initial: 3
+    min: 0
+    max: 50
+    step: 1
+    mode: slider
+    unit_of_measurement: "%"
+  bedroom_blinds_open_stop:
+    name: Bedroom Blinds Open Stop
+    initial: 100
+    min: 50
+    max: 100
+    step: 1
+    mode: slider
+    unit_of_measurement: "%"
+
+input_boolean:
+  garage_door_switch:
+    name: Garage Door Switch
+  bedroom_blinds_morning_schedule:
+    name: Bedroom Blinds Morning Schedule
+    initial: false
+  bedroom_blinds_evening_schedule:
+    name: Bedroom Blinds Evening Schedule
+    initial: false
+
+input_datetime:
+  bedroom_blinds_open_time:
+    name: Bedroom Blinds Open Time
+    has_date: false
+    has_time: true
+    initial: "08:00:00"
+  bedroom_blinds_close_time:
+    name: Bedroom Blinds Close Time
+    has_date: false
+    has_time: true
+    initial: "21:30:00"

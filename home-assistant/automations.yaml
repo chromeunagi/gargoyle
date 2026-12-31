@@ -1,0 +1,745 @@
+# Home Assistant Automations Snapshot (exported 2026-12-30)
+# Clean, secret-free disaster-recovery export of all 8 custom automations.
+
+- id: '1798686909793'
+  alias: Bedroom Blinds Schedule
+  description: Automatically opens and closes the Yoolax bedroom blinds using the configured schedule
+    times and low/open stop limits.
+  triggers:
+  - at: input_datetime.bedroom_blinds_open_time
+    id: morning_open
+    trigger: time
+  - at: input_datetime.bedroom_blinds_close_time
+    id: evening_close
+    trigger: time
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: morning_open
+      - condition: state
+        entity_id: input_boolean.bedroom_blinds_morning_schedule
+        state: 'on'
+      sequence:
+      - action: cover.set_cover_position
+        data:
+          position: '{{ states(''input_number.bedroom_blinds_open_stop'') | int(100) }}'
+        target:
+          entity_id: cover.ble_roller_v2_curtain
+    - conditions:
+      - condition: trigger
+        id: evening_close
+      - condition: state
+        entity_id: input_boolean.bedroom_blinds_evening_schedule
+        state: 'on'
+      sequence:
+      - action: cover.set_cover_position
+        data:
+          position: '{{ states(''input_number.bedroom_blinds_low_stop'') | int(3) }}'
+        target:
+          entity_id: cover.ble_roller_v2_curtain
+  mode: single
+- id: driveway_fleet_detector
+  alias: Driveway Fleet Detector
+  description: 'Keeps input_text.driveway_cars_state synced with the driveway and street curb using Gemini
+    3.5 Flash-Lite: triggers on Rivian Slider home/away changes, front-porch/driveway person detections
+    (with a 10-minute cooldown after any scan), and periodic syncs measured from the last scan (every
+    30m from 8 AM-midnight, every 2h from midnight-8 AM), under a 100/day cap.'
+  triggers:
+  - id: person_detected
+    note: Any person detected on the front porch/stairs (Doorbell PoE) or driveway (RLC-833A).
+    options:
+      behavior: each
+    target:
+      entity_id:
+      - binary_sensor.reolink_video_doorbell_poe_person
+      - binary_sensor.rlc_833a_person
+    trigger: motion.detected
+  - entity_id: device_tracker.driveway_slider
+    for:
+      seconds: 20
+    id: rivian_arrived
+    not_from:
+    - unavailable
+    - unknown
+    note: Rivian R2 (Slider) arrived home (20s debounce filters brief GPS bounces).
+    to: home
+    trigger: state
+  - entity_id: device_tracker.driveway_slider
+    for:
+      seconds: 20
+    from: home
+    id: rivian_left
+    not_to:
+    - unavailable
+    - unknown
+    note: Rivian R2 (Slider) left home (20s debounce filters brief GPS bounces).
+    trigger: state
+  - entity_id: timer.driveway_ai_cooldown
+    for:
+      minutes: 20
+    id: periodic_daytime
+    note: 10m cooldown + 20m idle = 30 minutes since last scan (daytime 8 AM-midnight).
+    to: idle
+    trigger: state
+  - entity_id: timer.driveway_ai_cooldown
+    for:
+      hours: 1
+      minutes: 50
+    id: periodic_sleepy
+    note: 10m cooldown + 1h 50m idle = 2 hours since last scan (sleepy time midnight-8 AM).
+    to: idle
+    trigger: state
+  - at: 08:00:00
+    id: periodic_wakeup
+    note: Resume daytime 30m cadence at 8 AM if at least 30m have passed since the last scan.
+    trigger: time
+  - at: 00:00:10
+    id: periodic_wakeup
+    note: Recover after midnight counter reset if scans were capped earlier.
+    trigger: time
+  - event: start
+    id: ha_start
+    note: Re-arm periodic scan loop after Home Assistant restarts if timer is idle.
+    trigger: homeassistant
+  conditions:
+  - below: 100
+    condition: numeric_state
+    entity_id: counter.driveway_scans_today
+    note: Hard circuit-breaker cap of 100 Gemini Flash-Lite scans per day.
+  - condition: or
+    conditions:
+    - condition: trigger
+      id:
+      - rivian_arrived
+      - rivian_left
+    - condition: and
+      conditions:
+      - condition: trigger
+        id: person_detected
+      - condition: state
+        entity_id: timer.driveway_ai_cooldown
+        state: idle
+    - condition: and
+      conditions:
+      - condition: trigger
+        id: periodic_daytime
+      - after: 08:00:00
+        condition: time
+      - condition: state
+        entity_id:
+        - binary_sensor.reolink_video_doorbell_poe_person
+        - binary_sensor.rlc_833a_person
+        for:
+          minutes: 1
+          seconds: 20
+        state: 'off'
+    - condition: and
+      conditions:
+      - condition: trigger
+        id: periodic_sleepy
+      - before: 08:00:00
+        condition: time
+      - condition: state
+        entity_id:
+        - binary_sensor.reolink_video_doorbell_poe_person
+        - binary_sensor.rlc_833a_person
+        for:
+          minutes: 1
+          seconds: 20
+        state: 'off'
+    - condition: and
+      conditions:
+      - condition: trigger
+        id: periodic_wakeup
+      - condition: state
+        entity_id: timer.driveway_ai_cooldown
+        for:
+          minutes: 20
+        state: idle
+    - condition: and
+      conditions:
+      - condition: trigger
+        id: ha_start
+      - condition: state
+        entity_id: timer.driveway_ai_cooldown
+        state: idle
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: person_detected
+      sequence:
+      - delay:
+          minutes: 1
+          seconds: 15
+        note: Wait 1m 15s (restarted on subsequent stair/driveway person steps) so an arriving or departing
+          car finishes parking or pulling out onto Sierra Point Rd.
+      - action: script.scan_driveway_fleet
+        data:
+          source: person
+    - conditions:
+      - condition: trigger
+        id:
+        - rivian_arrived
+        - rivian_left
+      sequence:
+      - delay:
+          seconds: 30
+        note: Wait 30s (after the 20s presence confirmation) so Slider finishes parking or pulling out
+          of view.
+      - action: script.scan_driveway_fleet
+        data:
+          source: rivian
+    default:
+    - action: script.scan_driveway_fleet
+      data:
+        source: periodic
+  mode: restart
+  trace:
+    stored_traces: 15
+- id: driveway_scans_midnight_reset
+  alias: Driveway Scans Midnight Reset
+  description: Resets counter.driveway_scans_today to 0 every midnight so the Driveway Fleet Detector
+    starts each day with a fresh 100-scan cap.
+  triggers:
+  - at: 00:00:00
+    trigger: time
+  actions:
+  - action: counter.reset
+    note: Reset the 100-scan daily circuit-breaker budget at midnight local time.
+    target:
+      entity_id: counter.driveway_scans_today
+  mode: single
+- id: '1798480811926'
+  alias: Front Door Notification Actions
+  description: Handles iOS actionable notification buttons (Unlock Door and Snooze 15m) from the Front
+    Doorbell AI Alert notification.
+  triggers:
+  - event_data:
+      action: UNLOCK_FRONT_DOOR
+    event_type: mobile_app_notification_action
+    id: unlock
+    note: User tapped Unlock Door (Face ID required) on the front door notification.
+    trigger: event
+  - event_data:
+      action: SNOOZE_FRONT_DOOR
+    event_type: mobile_app_notification_action
+    id: snooze
+    note: User tapped Snooze 15m on the front door notification.
+    trigger: event
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: unlock
+      sequence:
+      - action: lock.unlock
+        note: Unlock the front door Encode Plus lock after Face ID authentication on the iPhone notification.
+        target:
+          entity_id: lock.entry_way_encode_plus
+      - action: notify.mobile_app_sams_iphone_16_pro
+        data:
+          data:
+            group: front-door
+            push:
+              sound: none
+            tag: front-door-action-status
+          message: Front door unlocked.
+          title: Front Door
+    - conditions:
+      - condition: trigger
+        id: snooze
+      sequence:
+      - action: timer.start
+        data:
+          duration: 00:15:00
+        note: Extend the cooldown timer to 15 minutes to pause person-detection alerts (doorbell presses
+          still come through).
+        target:
+          entity_id: timer.front_door_alert_cooldown
+      - action: notify.mobile_app_sams_iphone_16_pro
+        data:
+          data:
+            group: front-door
+            push:
+              sound: none
+            tag: front-door-action-status
+          message: Person alerts snoozed for 15 minutes (doorbell presses still alert).
+          title: Front Door
+  mode: parallel
+- id: '1798265145414'
+  alias: Front Doorbell AI Alert
+  description: Instant HD snapshot alert on doorbell press (updated in-place with Gemini summary and cropped
+    face thumbnail). On person detection, captures two 2560x1920 HD snapshots 1.2s apart, asks Gemini
+    (with Sam reference photo) for activity confirmation, subtitle, summary, and face/subject bounding
+    box, crops a square 800x800 thumbnail, and sends an actionable iPhone notification.
+  triggers:
+  - entity_id: binary_sensor.reolink_video_doorbell_poe_visitor
+    from: 'off'
+    id: visitor
+    note: Doorbell button pressed.
+    to: 'on'
+    trigger: state
+  - id: person
+    note: Person detected by Reolink on-camera AI.
+    target:
+      entity_id: binary_sensor.reolink_video_doorbell_poe_person
+    trigger: motion.detected
+  conditions:
+  - condition: or
+    conditions:
+    - condition: trigger
+      id: visitor
+    - condition: state
+      entity_id: timer.front_door_alert_cooldown
+      state: idle
+    note: Always notify immediately on doorbell presses; throttle person alerts only while the cooldown
+      timer is active.
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: visitor
+      sequence:
+      - action: camera.snapshot
+        data:
+          filename: /config/www/front_door_1.jpg
+        note: Freeze an immediate 2560x1920 HD snapshot at the moment the doorbell is pressed.
+        target:
+          entity_id: camera.reolink_video_doorbell_poe_snapshots_clear
+      - action: camera.snapshot
+        data:
+          filename: /media/front_door_crop.jpg
+        note: Seed /media/front_door_crop.jpg immediately with the fresh frame so Stage 1 and fallback
+          are never stale.
+        target:
+          entity_id: camera.front_door_1
+      - action: notify.mobile_app_sams_iphone_16_pro
+        data:
+          data:
+            actions:
+            - action: URI
+              title: Live View
+              uri: /?more-info-entity-id=camera.reolink_video_doorbell_poe_fluent
+            - action: UNLOCK_FRONT_DOOR
+              authenticationRequired: true
+              destructive: true
+              title: Unlock Door
+            - action: SNOOZE_FRONT_DOOR
+              title: Snooze 15m
+            attachment:
+              content-type: jpeg
+              hide-thumbnail: false
+              url: /media/local/front_door_crop.jpg
+            group: front-door
+            push:
+              interruption-level: time-sensitive
+            subtitle: Doorbell Pressed
+            tag: front-door-alert
+            url: /?more-info-entity-id=camera.reolink_video_doorbell_poe_fluent
+          message: Checking who is at the door…
+          title: Front Door
+        note: 'Stage 1: instant push with frozen snapshot thumbnail and quick actions.'
+      - action: timer.start
+        note: Start 45s cooldown so follow-up person motion does not duplicate the doorbell alert.
+        target:
+          entity_id: timer.front_door_alert_cooldown
+      - action: ai_task.generate_data
+        continue_on_error: true
+        data:
+          attachments:
+          - media_content_id: media-source://camera/camera.reference_sam
+            media_content_type: image/jpeg
+          - media_content_id: media-source://camera/camera.front_door_1
+            media_content_type: image/jpeg
+          entity_id: ai_task.google_ai_task
+          instructions: Image 1 is a reference photo of Sam (the homeowner). Image 2 is a 2560x1920 HD
+            snapshot from the front doorbell camera taken right when the doorbell was pressed. Identify
+            who or what is at the front door in Image 2 (people, delivery uniforms/carriers, packages,
+            pets). Ignore parked or passing cars on the street beyond the railing. If the person in Image
+            2 looks like Sam from Image 1, refer to him by name as Sam. Never describe Image 1. Also return
+            a tight bounding box (0-1000 normalized coordinates) around the primary person's face and
+            upper shoulders in Image 2 (or the main subject such as a pet or package if no face is visible;
+            use 0,0,0,0 if nobody or nothing is visible). If nobody is visible right in front of the door,
+            say someone pressed the doorbell and stepped out of view.
+          structure:
+            subtitle:
+              description: Short 2-4 word scannable header for iPhone notification subtitle, e.g. 'Sam
+                • At Door', 'Delivery • UPS', 'Unknown Visitor', 'Visitor + Pets'.
+              required: true
+              selector:
+                text: {}
+            summary:
+              description: Crisp 1-sentence iPhone push notification under 22 words describing who or
+                what is at the front door (clothing, carrier, packages, pets). Plain text only.
+              required: true
+              selector:
+                text: {}
+            xmax:
+              description: Right edge (0-1000) of bounding box around primary face/upper shoulders or
+                subject in Image 2.
+              required: true
+              selector:
+                number:
+                  max: 1000
+                  min: 0
+                  mode: box
+            xmin:
+              description: Left edge (0-1000) of bounding box around primary face/upper shoulders or subject
+                in Image 2.
+              required: true
+              selector:
+                number:
+                  max: 1000
+                  min: 0
+                  mode: box
+            ymax:
+              description: Bottom edge (0-1000) of bounding box around primary face/upper shoulders or
+                subject in Image 2.
+              required: true
+              selector:
+                number:
+                  max: 1000
+                  min: 0
+                  mode: box
+            ymin:
+              description: Top edge (0-1000) of bounding box around primary face/upper shoulders or subject
+                in Image 2.
+              required: true
+              selector:
+                number:
+                  max: 1000
+                  min: 0
+                  mode: box
+          task_name: Doorbell pressed summary and face crop
+        note: 'Stage 2: Gemini vision summary and face/subject bounding box on the frozen HD snapshot.'
+        response_variable: ai_summary
+      - if:
+        - condition: template
+          value_template: '{{ ai_summary is defined and ai_summary.data is mapping and (ai_summary.data.summary
+            | default('''') | trim | length > 0) }}'
+        note: 'Stage 3: crop around the detected face/subject and silently update the notification in-place.'
+        then:
+        - action: input_text.set_value
+          data:
+            value: frame=1&ymin={{ ai_summary.data.ymin | default(0) | int }}&xmin={{ ai_summary.data.xmin
+              | default(0) | int }}&ymax={{ ai_summary.data.ymax | default(0) | int }}&xmax={{ ai_summary.data.xmax
+              | default(0) | int }}&v={{ now().timestamp() | int }}
+          target:
+            entity_id: input_text.front_door_crop_params
+        - action: camera.snapshot
+          continue_on_error: true
+          data:
+            filename: /media/front_door_crop.jpg
+          note: Fetch 800x800 cropped square thumbnail from local cropper service; falls back to already-seeded
+            full frame on error.
+          target:
+            entity_id: camera.front_door_crop
+        - action: notify.mobile_app_sams_iphone_16_pro
+          data:
+            data:
+              actions:
+              - action: URI
+                title: Live View
+                uri: /?more-info-entity-id=camera.reolink_video_doorbell_poe_fluent
+              - action: UNLOCK_FRONT_DOOR
+                authenticationRequired: true
+                destructive: true
+                title: Unlock Door
+              - action: SNOOZE_FRONT_DOOR
+                title: Snooze 15m
+              attachment:
+                content-type: jpeg
+                hide-thumbnail: false
+                url: /media/local/front_door_crop.jpg
+              group: front-door
+              push:
+                sound: none
+              subtitle: '{{ ai_summary.data.subtitle | default(''Doorbell Pressed'') | trim }}'
+              tag: front-door-alert
+              url: /?more-info-entity-id=camera.reolink_video_doorbell_poe_fluent
+            message: '{{ ai_summary.data.summary | trim }}'
+            title: Front Door
+    default:
+    - action: camera.snapshot
+      data:
+        filename: /config/www/front_door_1.jpg
+      note: Freeze 2560x1920 HD snapshot 1 immediately on person detection.
+      target:
+        entity_id: camera.reolink_video_doorbell_poe_snapshots_clear
+    - delay:
+        milliseconds: 200
+        seconds: 1
+      note: Wait 1.2s to capture a second frame to see movement direction and get a clearer face view.
+    - action: camera.snapshot
+      data:
+        filename: /config/www/front_door_2.jpg
+      note: Freeze 2560x1920 HD snapshot 2 (~1.2s later).
+      target:
+        entity_id: camera.reolink_video_doorbell_poe_snapshots_clear
+    - action: ai_task.generate_data
+      continue_on_error: true
+      data:
+        attachments:
+        - media_content_id: media-source://camera/camera.reference_sam
+          media_content_type: image/jpeg
+        - media_content_id: media-source://camera/camera.front_door_1
+          media_content_type: image/jpeg
+        - media_content_id: media-source://camera/camera.front_door_2
+          media_content_type: image/jpeg
+        entity_id: ai_task.google_ai_task
+        instructions: Image 1 is a reference photo of Sam (the homeowner). Images 2 and 3 are consecutive
+          2560x1920 HD snapshots taken ~1.2 seconds apart from the front doorbell camera looking out at
+          the wooden front porch and stairs. Ignore parked or passing cars and distant people down on
+          the street or sidewalk beyond the porch railing. Determine whether any person, delivery, package,
+          or pet is actually on the front porch, on the stairs, or approaching/leaving the front door
+          in Image 2 or Image 3. Compare Image 2 and Image 3 to note movement direction (approaching,
+          leaving, standing at door) and specific visual details (clothing, carrier uniform, packages,
+          pets). If a person looks like Sam from Image 1, refer to him by name as Sam. Never describe
+          Image 1. Pick the frame (first=Image 2 or second=Image 3) with the clearest face/subject view
+          and return a tight 0-1000 normalized bounding box on that chosen frame around the primary person's
+          face and upper shoulders (or the main subject such as pets or package if no face is visible).
+        structure:
+          best_frame:
+            description: 'Which doorbell snapshot gives the clearest, closest view of the person''s face
+              or subject on the porch/stairs: ''first'' (Image 2) or ''second'' (Image 3).'
+            required: true
+            selector:
+              select:
+                options:
+                - first
+                - second
+          noteworthy:
+            description: True if a person, delivery, package, or pet is visible on the front porch or
+              stairs in Image 2 or Image 3; false if both frames show an empty porch and stairs.
+            required: true
+            selector:
+              boolean: {}
+          subtitle:
+            description: Short 2-4 word scannable iPhone subtitle (e.g. 'Sam • Arriving', 'Delivery •
+              Amazon', 'Visitor • Approaching', 'Visitor • Leaving', 'Person + 2 Dogs'), or empty string
+              if not noteworthy.
+            required: true
+            selector:
+              text: {}
+          summary:
+            description: Crisp 1-sentence iPhone push notification under 22 words describing who or what
+              is at the front door, direction of movement, and notable details (or empty string if noteworthy
+              is false). Plain text only.
+            required: true
+            selector:
+              text: {}
+          xmax:
+            description: Right edge (0-1000) of bounding box around primary face/upper shoulders or subject
+              on the chosen best_frame.
+            required: true
+            selector:
+              number:
+                max: 1000
+                min: 0
+                mode: box
+          xmin:
+            description: Left edge (0-1000) of bounding box around primary face/upper shoulders or subject
+              on the chosen best_frame.
+            required: true
+            selector:
+              number:
+                max: 1000
+                min: 0
+                mode: box
+          ymax:
+            description: Bottom edge (0-1000) of bounding box around primary face/upper shoulders or subject
+              on the chosen best_frame.
+            required: true
+            selector:
+              number:
+                max: 1000
+                min: 0
+                mode: box
+          ymin:
+            description: Top edge (0-1000) of bounding box around primary face/upper shoulders or subject
+              on the chosen best_frame.
+            required: true
+            selector:
+              number:
+                max: 1000
+                min: 0
+                mode: box
+        task_name: Front door person check and face crop
+      note: Ask Gemini to inspect both HD frames, suppress empty-porch false alarms, and return a face/subject
+        crop box.
+      response_variable: ai_summary
+    - choose:
+      - conditions:
+        - condition: template
+          value_template: '{{ ai_summary is defined and ai_summary.data is mapping and (ai_summary.data.noteworthy
+            | default(false)) and (ai_summary.data.summary | default('''') | trim | length > 0) }}'
+        sequence:
+        - action: timer.start
+          note: Only start the 45s cooldown when a real person/activity alert is sent.
+          target:
+            entity_id: timer.front_door_alert_cooldown
+        - else:
+          - action: camera.snapshot
+            data:
+              filename: /media/front_door_crop.jpg
+            target:
+              entity_id: camera.front_door_1
+          - action: input_text.set_value
+            data:
+              value: frame=1&ymin={{ ai_summary.data.ymin | default(0) | int }}&xmin={{ ai_summary.data.xmin
+                | default(0) | int }}&ymax={{ ai_summary.data.ymax | default(0) | int }}&xmax={{ ai_summary.data.xmax
+                | default(0) | int }}&v={{ now().timestamp() | int }}
+            target:
+              entity_id: input_text.front_door_crop_params
+          if:
+          - condition: template
+            value_template: '{{ ai_summary.data.best_frame | default(''first'') == ''second'' }}'
+          note: Seed /media/front_door_crop.jpg with the chosen fresh full frame before cropping so it
+            is never stale on fallback.
+          then:
+          - action: camera.snapshot
+            data:
+              filename: /media/front_door_crop.jpg
+            target:
+              entity_id: camera.front_door_2
+          - action: input_text.set_value
+            data:
+              value: frame=2&ymin={{ ai_summary.data.ymin | default(0) | int }}&xmin={{ ai_summary.data.xmin
+                | default(0) | int }}&ymax={{ ai_summary.data.ymax | default(0) | int }}&xmax={{ ai_summary.data.xmax
+                | default(0) | int }}&v={{ now().timestamp() | int }}
+            target:
+              entity_id: input_text.front_door_crop_params
+        - action: camera.snapshot
+          continue_on_error: true
+          data:
+            filename: /media/front_door_crop.jpg
+          note: Fetch 800x800 cropped square face/subject thumbnail from local cropper service.
+          target:
+            entity_id: camera.front_door_crop
+        - action: notify.mobile_app_sams_iphone_16_pro
+          data:
+            data:
+              actions:
+              - action: URI
+                title: Live View
+                uri: /?more-info-entity-id=camera.reolink_video_doorbell_poe_fluent
+              - action: UNLOCK_FRONT_DOOR
+                authenticationRequired: true
+                destructive: true
+                title: Unlock Door
+              - action: SNOOZE_FRONT_DOOR
+                title: Snooze 15m
+              attachment:
+                content-type: jpeg
+                hide-thumbnail: false
+                url: /media/local/front_door_crop.jpg
+              group: front-door
+              push:
+                interruption-level: time-sensitive
+              subtitle: '{{ ai_summary.data.subtitle | default(''Porch Activity'') | trim }}'
+              tag: front-door-alert
+              url: /?more-info-entity-id=camera.reolink_video_doorbell_poe_fluent
+            message: '{{ ai_summary.data.summary | trim }}'
+            title: Front Door
+          note: Send push notification with AI subtitle/summary, cropped face thumbnail, and quick actions.
+      - conditions:
+        - condition: template
+          value_template: '{{ ai_summary is not defined or ai_summary.data is not mapping }}'
+        sequence:
+        - action: timer.start
+          note: Start 45s cooldown after fallback alert.
+          target:
+            entity_id: timer.front_door_alert_cooldown
+        - action: camera.snapshot
+          data:
+            filename: /media/front_door_crop.jpg
+          target:
+            entity_id: camera.front_door_1
+        - action: notify.mobile_app_sams_iphone_16_pro
+          data:
+            data:
+              actions:
+              - action: URI
+                title: Live View
+                uri: /?more-info-entity-id=camera.reolink_video_doorbell_poe_fluent
+              - action: UNLOCK_FRONT_DOOR
+                authenticationRequired: true
+                destructive: true
+                title: Unlock Door
+              - action: SNOOZE_FRONT_DOOR
+                title: Snooze 15m
+              attachment:
+                content-type: jpeg
+                hide-thumbnail: false
+                url: /media/local/front_door_crop.jpg
+              group: front-door
+              push:
+                interruption-level: time-sensitive
+              subtitle: Person Detected
+              tag: front-door-alert
+              url: /?more-info-entity-id=camera.reolink_video_doorbell_poe_fluent
+            message: Person detected at the front door.
+            title: Front Door
+          note: Fallback notification if Gemini AI task fails so security alerts are never dropped.
+      note: Notify and start cooldown only when Gemini confirms someone/something is on the porch, or
+        if the AI task fails.
+    note: Doorbell press notifies instantly then updates in-place with a cropped face thumbnail and Gemini
+      summary; person detection captures 2 HD frames, crops around the face/subject, and notifies only
+      when real porch activity is confirmed.
+  mode: restart
+  trace:
+    stored_traces: 15
+- id: '1770099466033'
+  alias: Sunset Lights
+  description: ''
+  triggers:
+  - trigger: sun
+    event: sunset
+    offset: -00:30:00
+  conditions: []
+  actions:
+  - action: light.turn_on
+    metadata: {}
+    target:
+      entity_id: light.all_lights
+    data:
+      transition: 8
+  mode: single
+- id: '1770790436860'
+  alias: Turn all lights on
+  description: ''
+  triggers:
+  - domain: mqtt
+    device_id: b688f730cfc17607822dd5f48e0a80fc
+    type: action
+    subtype: 2_short_release
+    trigger: device
+  conditions: []
+  actions:
+  - action: light.turn_on
+    metadata: {}
+    target:
+      entity_id: light.all_lights
+    data:
+      transition: 4
+  mode: single
+- id: '1770790297736'
+  alias: Turn off all lights
+  description: ''
+  triggers:
+  - domain: mqtt
+    device_id: b688f730cfc17607822dd5f48e0a80fc
+    type: action
+    subtype: 1_short_release
+    trigger: device
+  conditions: []
+  actions:
+  - action: light.turn_off
+    metadata: {}
+    target:
+      entity_id: light.all_lights
+    data:
+      transition: 8
+  mode: single
