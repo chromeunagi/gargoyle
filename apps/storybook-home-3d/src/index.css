@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --paper: #f8f0df;
+    --paper-card: #fffdf7;
+    --paper-muted: #efe3ca;
+    --ink: #2b221c;
+    --ink-muted: #6e5d4f;
+    --terracotta: #d9653b;
+    --sage: #5b9269;
+    --amber-glow: #f4b942;
+    --sky-cone: #4b9bb3;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--paper);
+    color: var(--ink);
+    user-select: none;
+  }
+}
+
+.font-serif-display {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+.font-mono-tech {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.storybook-card {
+  background: #fffdf7;
+  border: 1.75px solid #2b221c;
+  box-shadow: 3px 3px 0px #2b221c;
+}
+
+.storybook-pill {
+  background: #fffdf7;
+  border: 1.5px solid #2b221c;
+  box-shadow: 2px 2px 0px #2b221c;
+  transition: transform 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}
+
+.storybook-pill:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0px #2b221c;
+}
+
+.storybook-pill:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0px #2b221c;
+}
+
+.storybook-pill-active {
+  background: #2b221c;
+  color: #fffdf7;
+  border: 1.5px solid #2b221c;
+  box-shadow: 2px 2px 0px #d9653b;
+}
+
+/* Custom range slider */
+input[type="range"].storybook-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 8px;
+  border-radius: 999px;
+  background: #efe3ca;
+  border: 1.5px solid #2b221c;
+}
+
+input[type="range"].storybook-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #d9653b;
+  border: 1.75px solid #2b221c;
+  cursor: pointer;
+}

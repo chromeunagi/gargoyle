@@ -1,0 +1,2212 @@
+import React, { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Edges, Line } from '@react-three/drei';
+import * as THREE from 'three';
+import { useHomeStore } from '../store/useHomeStore';
+import { BEDROOM_BLINDS_ID } from '../data/devices';
+import { useLayoutStore } from '../store/useLayoutStore';
+import type { FloorLevel } from '../data/devices';
+import { carveWallOpenings } from '../utils/wallCarver';
+import { buildVoronoiFlagstones, extrudePolygonXZ, type Pt2 } from '../utils/flagstoneMesh';
+import { FloorEditableItems } from './EditableItems3D';
+import {
+  DrivewayFleet3D,
+  type DrivewaySlotConfig,
+  type HouseholdCarId,
+} from './DrivewayCars3D';
+import { resolveWeatherMood } from '../utils/weatherMood';
+import {
+  SPLIT_FRONT_Z,
+  SPLIT_REAR_Z,
+  SPLIT_RISE,
+  SPLIT_STEP_COUNT,
+  SPLIT_STEP_TREAD,
+  SPLIT_STEPS_END_Z,
+  itemsWithSplitElevation,
+  resolveSplitStepOpening,
+  splitRiseAt,
+} from '../utils/splitLevel';
+
+const INK = '#2b221c';
+
+const GARAGE_WOOD_PALETTE = [
+  '#7c4f38',
+  '#8b5a41',
+  '#97654a',
+  '#6e4430',
+  '#83553d',
+  '#9f6c4f',
+  '#764a35',
+  '#a77455',
+  '#8f5e44',
+];
+
+const GARAGE_SAPWOOD_STREAKS = ['#b58361', '#c08e6b', '#a97757'];
+
+/** Deterministic pseudo-random helper [0, 1) for wood plank layout & grain */
+function woodHash(seed: number): number {
+  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/**
+ * Generates 4 crisp procedural CanvasTextures (one per articulated door section,
+ * 4 horizontal courses per section = 16 flush staggered walnut/mahogany/redwood courses total)
+ * matching 480 Sierra Point's real flush wood-plank garage door.
+ */
+function createGarageSectionMaterials(): THREE.MeshStandardMaterial[][] {
+  const edgeMat = new THREE.MeshStandardMaterial({
+    color: '#734833',
+    roughness: 0.82,
+    metalness: 0.03,
+  });
+  const backMat = new THREE.MeshStandardMaterial({
+    color: '#dfe5ea',
+    roughness: 0.85,
+    metalness: 0.06,
+  });
+
+  // Pre-defined staggered vertical butt-joint positions across the 16 courses (bottom=0 .. top=15)
+  const courseJoints: number[][] = [
+    [0.27, 0.71],
+    [0.44, 0.83],
+    [0.19, 0.56, 0.88],
+    [0.35, 0.69],
+    [0.15, 0.51, 0.79],
+    [0.31, 0.64],
+    [0.22, 0.58, 0.86],
+    [0.41, 0.75],
+    [0.17, 0.49, 0.81],
+    [0.33, 0.68],
+    [0.24, 0.61, 0.89],
+    [0.39, 0.74],
+    [0.16, 0.53, 0.82],
+    [0.29, 0.66],
+    [0.21, 0.59, 0.85],
+    [0.37, 0.73],
+  ];
+
+  return [0, 1, 2, 3].map((sectionIdx) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+
+    if (ctx) {
+      const courseH = canvas.height / 4; // 40px per course, 4 courses per section
+      for (let localRow = 0; localRow < 4; localRow++) {
+        // localRow 0 is top of canvas, localRow 3 is bottom of canvas
+        const globalCourse = sectionIdx * 4 + (3 - localRow);
+        const y0 = localRow * courseH;
+        const joints = [0, ...(courseJoints[globalCourse] || [0.34, 0.68]), 1];
+
+        for (let p = 0; p < joints.length - 1; p++) {
+          const x0 = Math.round(joints[p] * canvas.width);
+          const x1 = Math.round(joints[p + 1] * canvas.width);
+          const pw = Math.max(1, x1 - x0);
+          const seed = globalCourse * 19 + p * 7 + 3;
+
+          const baseA =
+            GARAGE_WOOD_PALETTE[Math.floor(woodHash(seed) * GARAGE_WOOD_PALETTE.length)];
+          const baseB =
+            GARAGE_WOOD_PALETTE[Math.floor(woodHash(seed + 5) * GARAGE_WOOD_PALETTE.length)];
+          const hasWarmSapStreak = woodHash(seed + 11) > 0.66;
+          const sapColor =
+            GARAGE_SAPWOOD_STREAKS[
+              Math.floor(woodHash(seed + 17) * GARAGE_SAPWOOD_STREAKS.length)
+            ];
+
+          const grad = ctx.createLinearGradient(x0, y0, x1, y0 + courseH * 0.35);
+          grad.addColorStop(0, baseA);
+          if (hasWarmSapStreak) {
+            const streakPos = 0.25 + woodHash(seed + 23) * 0.5;
+            grad.addColorStop(Math.max(0.08, streakPos - 0.18), baseA);
+            grad.addColorStop(streakPos, sapColor);
+            grad.addColorStop(Math.min(0.92, streakPos + 0.2), baseB);
+          } else {
+            grad.addColorStop(0.55, baseB);
+          }
+          grad.addColorStop(1, baseA);
+
+          ctx.fillStyle = grad;
+          ctx.fillRect(x0, y0, pw, courseH);
+
+          // Subtle natural longitudinal wood-fiber grain lines inside each plank
+          for (let g = 0; g < 7; g++) {
+            const gy = y0 + 4 + ((g + 0.5) / 7) * (courseH - 8) + (woodHash(seed + g * 3) - 0.5) * 2.2;
+            ctx.strokeStyle =
+              g % 2 === 0 ? 'rgba(56, 31, 19, 0.15)' : 'rgba(238, 194, 156, 0.10)';
+            ctx.lineWidth = 1 + woodHash(seed + g * 13) * 1.1;
+            ctx.beginPath();
+            ctx.moveTo(x0 + 1, gy);
+            ctx.bezierCurveTo(
+              x0 + pw * 0.33,
+              gy + (woodHash(seed + g * 5 + 1) - 0.5) * 3.2,
+              x0 + pw * 0.66,
+              gy + (woodHash(seed + g * 5 + 2) - 0.5) * 3.2,
+              x1 - 1,
+              gy
+            );
+            ctx.stroke();
+          }
+
+          // Crisp staggered vertical butt-joint seam between planks
+          if (p > 0) {
+            ctx.fillStyle = 'rgba(54, 30, 18, 0.62)';
+            ctx.fillRect(x0, y0, 1.5, courseH);
+            ctx.fillStyle = 'rgba(244, 204, 170, 0.12)';
+            ctx.fillRect(x0 + 1.5, y0, 1, courseH);
+          }
+        }
+
+        // Flush horizontal tongue-and-groove micro-seam at bottom/top of each plank course
+        ctx.fillStyle = 'rgba(255, 222, 192, 0.13)';
+        ctx.fillRect(0, y0, canvas.width, 1.2);
+        ctx.fillStyle = 'rgba(52, 29, 18, 0.68)';
+        ctx.fillRect(0, y0 + courseH - 1.5, canvas.width, 1.5);
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
+
+    const frontMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.76,
+      metalness: 0.04,
+    });
+
+    // BoxGeometry material order: [+X, -X, +Y, -Y, +Z (exterior wood), -Z (interior insulated panel)]
+    return [edgeMat, edgeMat, edgeMat, edgeMat, frontMat, backMat];
+  });
+}
+
+/** Crisp '480' white address plaque texture mounted above left garage jamb */
+function createAddressPlaqueMaterials(): THREE.MeshStandardMaterial[] {
+  const sideMat = new THREE.MeshStandardMaterial({ color: '#eef2f5', roughness: 0.8 });
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#f8fafb';
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.strokeStyle = '#6e7882';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 6, 244, 116);
+    ctx.fillStyle = '#1f2429';
+    ctx.font = 'bold 74px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('480', 128, 68);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const frontMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 });
+  return [sideMat, sideMat, sideMat, sideMat, frontMat, sideMat];
+}
+
+/**
+ * Computes (y, z, rotX) along the sectional garage door overhead J-track for arc-length `s`
+ * measured upward from threshold Y_base = 0.34 at closed plane Z0 = 22.86.
+ */
+function sampleGarageTrackPose(s: number): { y: number; z: number; rotX: number } {
+  const yBase = 0.34;
+  const zFront = 22.86;
+  const vertLen = 5.12; // straight vertical track rise up to Y = 5.46
+  const bendR = 1.16; // smooth J-track bend radius up to ceiling track Y = 6.62
+  const bendArc = (Math.PI / 2) * bendR;
+
+  if (s <= vertLen) {
+    return { y: yBase + s, z: zFront, rotX: 0 };
+  }
+  if (s <= vertLen + bendArc) {
+    const u = (s - vertLen) / bendR; // 0 .. PI/2
+    return {
+      y: yBase + vertLen + bendR * Math.sin(u),
+      z: zFront - bendR + bendR * Math.cos(u),
+      rotX: -u,
+    };
+  }
+  const horizDist = s - (vertLen + bendArc);
+  return {
+    y: yBase + vertLen + bendR,
+    z: zFront - bendR - horizDist,
+    rotX: -Math.PI / 2,
+  };
+}
+
+/** Diagonal street sidewalk & curb lines Z(x) matching real 2-car-wide driveway & deeper East stair apron */
+const zSidewalkInner = (x: number) => 48.8 - 0.44 * x;
+const zCurbEdge = (x: number) => zSidewalkInner(x) + 3.6;
+
+/** Builds a sloped side-hillside earth prism along Z (x spans [x0, x1]) */
+function createSideSlopeGeo(
+  widthX: number,
+  profileZY: [number, number][]
+): THREE.ExtrudeGeometry {
+  // Shape in (z_s, y_s), extruded along depth=widthX, then rotated [0, Math.PI/2, 0]:
+  // After rotation +90 deg around Y: local (x_s, y_s, z_e) -> world (z_e, y_s, -x_s)
+  // So set x_s = -worldZ, y_s = worldY, and position X at x0!
+  const shape = new THREE.Shape();
+  profileZY.forEach(([wz, wy], idx) => {
+    if (idx === 0) shape.moveTo(-wz, wy);
+    else shape.lineTo(-wz, wy);
+  });
+  shape.closePath();
+  return new THREE.ExtrudeGeometry(shape, { depth: widthX, bevelEnabled: false });
+}
+
+interface InkBoxProps {
+  pos: [number, number, number];
+  size: [number, number, number];
+  color: string;
+  edgeColor?: string;
+  opacity?: number;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+  emissive?: string;
+  emissiveIntensity?: number;
+  rotation?: [number, number, number];
+}
+
+export const InkBox: React.FC<InkBoxProps> = ({
+  pos,
+  size,
+  color,
+  edgeColor = INK,
+  opacity = 1,
+  castShadow = true,
+  receiveShadow = true,
+  emissive,
+  emissiveIntensity = 0,
+  rotation,
+}) => (
+  <mesh
+    position={pos}
+    rotation={rotation}
+    castShadow={castShadow}
+    receiveShadow={receiveShadow}
+  >
+    <boxGeometry args={size} />
+    <meshStandardMaterial
+      color={color}
+      roughness={0.92}
+      metalness={0.03}
+      transparent={opacity < 1}
+      opacity={opacity}
+      emissive={emissive || '#000000'}
+      emissiveIntensity={emissiveIntensity}
+    />
+    <Edges threshold={15} color={edgeColor} />
+  </mesh>
+);
+
+/** Dynamic outer wall that drops in dollhouse cutaway AND carves openings for all doors & windows */
+const DynamicCutawayWall: React.FC<{
+  floor: FloorLevel;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  alongZ?: boolean;
+  maxH?: number;
+  minH?: number;
+  normal: [number, number];
+  color?: string;
+}> = ({
+  floor,
+  x,
+  z,
+  width,
+  depth,
+  alongZ = false,
+  maxH = 7.6,
+  minH = 2.1,
+  normal,
+  color = '#f3f6f8',
+}) => {
+  const dollhouse = useHomeStore((s) => s.dollhouse);
+  const focusPreset = useHomeStore((s) => s.focusPreset);
+  const editMode = useLayoutStore((s) => s.editMode);
+  const fullWallsInEdit = useLayoutStore((s) => s.fullWallsInEdit);
+  const topDownPlan = useLayoutStore((s) => s.topDownPlan);
+  const items = useLayoutStore((s) => s.items);
+  const { camera } = useThree();
+  const [facingCam, setFacingCam] = React.useState(true);
+
+  const exteriorShowcase = !editMode && focusPreset === 'front';
+
+  useFrame(() => {
+    const dirX = camera.position.x - x;
+    const dirZ = camera.position.z - z;
+    const len = Math.hypot(dirX, dirZ) || 1;
+    const dot = (dirX / len) * normal[0] + (dirZ / len) * normal[1];
+    const nextFacing =
+      topDownPlan || (!exteriorShowcase && dollhouse && !fullWallsInEdit && dot > 0.18);
+    if (nextFacing !== facingCam) setFacingCam(nextFacing);
+  });
+
+  const wallH =
+    fullWallsInEdit || exteriorShowcase
+      ? maxH
+      : topDownPlan
+      ? 2.6
+      : facingCam
+      ? minH
+      : editMode
+      ? 5.2
+      : maxH;
+  const totalLen = alongZ ? depth : width;
+  const thickness = alongZ ? width : depth;
+
+  const spans = useMemo(
+    () =>
+      carveWallOpenings(floor, x, z, totalLen, wallH, alongZ, itemsWithSplitElevation(items)),
+    [floor, x, z, totalLen, wallH, alongZ, items]
+  );
+
+  return (
+    <group position={[x, 0, z]}>
+      {spans.map((sp, idx) => (
+        <InkBox
+          key={idx}
+          pos={
+            alongZ
+              ? [0, sp.bottomY + sp.height / 2, sp.offset]
+              : [sp.offset, sp.bottomY + sp.height / 2, 0]
+          }
+          size={alongZ ? [thickness, sp.height, sp.length] : [sp.length, sp.height, thickness]}
+          color={color}
+        />
+      ))}
+    </group>
+  );
+};
+
+/** 1A: Storybook tree whose faceted canopy leans & sways organically with live wind speed & bearing */
+const StorybookTree: React.FC<{
+  pos: [number, number, number];
+  scale?: number;
+  tint?: string;
+  willow?: boolean;
+}> = ({ pos, scale = 1, tint = '#8fb379', willow = false }) => {
+  const canopyRef = useRef<THREE.Group>(null);
+  const entities = useHomeStore((s) => s.entities);
+  const hourlyForecast = useHomeStore((s) => s.hourlyForecast);
+  const editMode = useLayoutStore((s) => s.editMode);
+
+  const mood = useMemo(
+    () => resolveWeatherMood(entities, editMode, hourlyForecast),
+    [entities, editMode, hourlyForecast]
+  );
+  const phaseOffset = pos[0] * 0.39 + pos[2] * 0.27;
+
+  useFrame(({ clock }) => {
+    if (!canopyRef.current) return;
+    if (editMode || mood.windSpeedMph <= 1) {
+      canopyRef.current.rotation.set(0, 0, 0);
+      return;
+    }
+    const t = clock.getElapsedTime();
+    const toRad = (((mood.windBearingDeg + 180) % 360) * Math.PI) / 180;
+    const dirX = -Math.sin(toRad);
+    const dirZ = Math.cos(toRad);
+
+    const normWind = Math.min(mood.windSpeedMph, 34) / 30;
+    const freq = 0.9 + normWind * 0.85;
+    const gustWave =
+      0.65 * Math.sin(t * freq + phaseOffset) +
+      0.35 * Math.sin(t * freq * 2.15 + phaseOffset * 1.6);
+    const steadyLean = normWind * 0.1;
+    const swayAngle = steadyLean + gustWave * (0.015 + normWind * 0.055);
+
+    canopyRef.current.rotation.x = dirZ * swayAngle;
+    canopyRef.current.rotation.z = -dirX * swayAngle;
+  });
+
+  return (
+    <group position={pos} scale={scale}>
+      <mesh position={[0, 1.9, 0]} castShadow>
+        <cylinderGeometry args={[0.28, 0.44, 3.8, 8]} />
+        <meshStandardMaterial color="#8b6548" roughness={0.95} />
+        <Edges threshold={20} color={INK} />
+      </mesh>
+      <group ref={canopyRef} position={[0, 2.35, 0]}>
+        <mesh position={[0, 2.25, 0]} castShadow>
+          <dodecahedronGeometry args={[2.15, 1]} />
+          <meshStandardMaterial color={tint} roughness={0.9} />
+          <Edges threshold={28} color={INK} />
+        </mesh>
+        <mesh position={[1.15, 1.45, 0.65]} castShadow>
+          <dodecahedronGeometry args={[1.4, 1]} />
+          <meshStandardMaterial color="#a3c489" roughness={0.9} />
+          <Edges threshold={28} color={INK} />
+        </mesh>
+        {willow && (
+          <mesh position={[-1.0, 1.15, 0.8]} castShadow>
+            <dodecahedronGeometry args={[1.55, 1]} />
+            <meshStandardMaterial color="#7ea668" roughness={0.9} />
+            <Edges threshold={28} color={INK} />
+          </mesh>
+        )}
+      </group>
+    </group>
+  );
+};
+
+/** Camera-aware Backyard Perimeter Fence & Backdrop Trees */
+const BackyardCutawayPerimeter: React.FC<{ dollhouse: boolean; editMode: boolean }> = ({
+  dollhouse,
+  editMode,
+}) => {
+  const { camera } = useThree();
+  const [cutState, setCutState] = React.useState({
+    cutRear: false,
+    cutWest: true,
+    cutEast: false,
+  });
+
+  useFrame(() => {
+    const dx = camera.position.x;
+    const dz = camera.position.z - -35.5;
+    const len = Math.hypot(dx, dz) || 1;
+    const nx = dx / len;
+    const nz = dz / len;
+
+    const cut = dollhouse || editMode;
+    const nextRear = cut && nz < -0.2;
+    const nextWest = cut && nx > 0.22;
+    const nextEast = cut && nx < -0.22;
+
+    if (
+      nextRear !== cutState.cutRear ||
+      nextWest !== cutState.cutWest ||
+      nextEast !== cutState.cutEast
+    ) {
+      setCutState({ cutRear: nextRear, cutWest: nextWest, cutEast: nextEast });
+    }
+  });
+
+  return (
+    <group>
+      {/* Rear (-Z = -47.9) Cream Stucco Retaining Wall + Horizontal Cedar Fence Topper */}
+      {cutState.cutRear ? (
+        <InkBox pos={[0, 0.8, -47.9]} size={[30.2, 1.6, 0.45]} color="#efe4ce" />
+      ) : (
+        <>
+          <InkBox pos={[0, 1.75, -47.9]} size={[30.2, 3.5, 0.45]} color="#efe4ce" />
+          <InkBox pos={[0, 4.7, -47.9]} size={[30.2, 2.4, 0.28]} color="#8d6b4f" />
+          <StorybookTree pos={[-10.5, -0.4, -49.4]} scale={1.25} tint="#7ea866" willow />
+          <StorybookTree pos={[-1.8, -0.4, -49.6]} scale={1.35} tint="#8eb574" willow />
+        </>
+      )}
+
+      {/* West (+X = +14.9) Weathered Vertical-Board Cedar Fence + Climbing White Star Jasmine Vines */}
+      {cutState.cutWest ? (
+        <InkBox pos={[14.9, 0.8, -35.4]} size={[0.32, 1.6, 25.2]} color="#84664e" />
+      ) : (
+        <>
+          <InkBox pos={[14.9, 2.95, -35.4]} size={[0.28, 5.9, 25.2]} color="#84664e" />
+          <InkBox pos={[14.75, 5.7, -35.4]} size={[0.36, 0.2, 25.2]} color="#735640" />
+          {[-35.0, -38.5, -41.8, -45.4].map((vz, idx) => (
+            <group key={idx} position={[14.45, 3.3 + (idx % 2) * 0.35, vz]}>
+              <InkBox pos={[0, 0, 0]} size={[0.55, 3.5, 2.2]} color="#4d783c" />
+              {[-0.65, 0.0, 0.65].map((bz, bIdx) => (
+                <mesh key={bIdx} position={[-0.32, (bIdx - 1) * 0.85, bz]}>
+                  <sphereGeometry args={[0.11, 6, 6]} />
+                  <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.3} />
+                </mesh>
+              ))}
+            </group>
+          ))}
+        </>
+      )}
+
+      {/* East (-X = -14.9) Stepped Stucco Retaining Wall & Cedar Fence beside Hot Tub */}
+      {cutState.cutEast ? (
+        <InkBox pos={[-14.9, 0.8, -35.4]} size={[0.45, 1.6, 25.2]} color="#efe4ce" />
+      ) : (
+        <>
+          <InkBox pos={[-14.9, 1.85, -35.4]} size={[0.45, 3.7, 25.2]} color="#efe4ce" />
+          <InkBox pos={[-14.9, 4.8, -35.4]} size={[0.28, 2.2, 25.2]} color="#8d6b4f" />
+        </>
+      )}
+    </group>
+  );
+};
+
+/** Large 5-Pointed 3D Wrought-Iron Front Facade Star wrapped with Warm Glowing LEDs (Image 5) */
+const FrontFacadeStar3D: React.FC<{
+  pos: [number, number, number];
+  isOn: boolean;
+  onPointerDown?: (e: ThreeEvent<PointerEvent>) => void;
+  onClick?: (e: ThreeEvent<MouseEvent>) => void;
+  interactive?: boolean;
+}> = ({ pos, isOn, onPointerDown, onClick, interactive = false }) => {
+  const { segments, bulbPts } = useMemo(() => {
+    const outerR = 2.15;
+    const innerR = 0.86;
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 10; i++) {
+      const idx = i % 10;
+      const angle = Math.PI / 2 + (idx * Math.PI) / 5;
+      const r = idx % 2 === 0 ? outerR : innerR;
+      pts.push([Math.cos(angle) * r, Math.sin(angle) * r]);
+    }
+    const segs: { mid: [number, number]; len: number; angle: number }[] = [];
+    const bulbs: [number, number, number][] = [];
+    for (let s = 0; s < 10; s++) {
+      const [x1, y1] = pts[s];
+      const [x2, y2] = pts[s + 1];
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      segs.push({
+        mid: [(x1 + x2) / 2, (y1 + y2) / 2],
+        len: Math.hypot(dx, dy) + 0.08,
+        angle: Math.atan2(dy, dx),
+      });
+      for (let step = 0; step < 3; step++) {
+        const t = step / 3;
+        bulbs.push([
+          THREE.MathUtils.lerp(x1, x2, t),
+          THREE.MathUtils.lerp(y1, y2, t),
+          0.1,
+        ]);
+      }
+    }
+    return { segments: segs, bulbPts: bulbs };
+  }, []);
+
+  return (
+    <group
+      position={pos}
+      onPointerDown={onPointerDown}
+      onClick={onClick}
+      onPointerOver={() => {
+        if (interactive) document.body.style.cursor = 'pointer';
+      }}
+      onPointerOut={() => {
+        if (interactive) document.body.style.cursor = 'auto';
+      }}
+    >
+      {segments.map((sg, idx) => (
+        <InkBox
+          key={idx}
+          pos={[sg.mid[0], sg.mid[1], 0.02]}
+          size={[sg.len, 0.14, 0.12]}
+          rotation={[0, 0, sg.angle]}
+          color="#24201e"
+        />
+      ))}
+      <Line
+        points={[
+          [0, 2.15, -0.02],
+          [0.35, 3.3, -0.02],
+        ]}
+        color="#3a3532"
+        lineWidth={1.2}
+      />
+      {bulbPts.map((bp, idx) => (
+        <mesh key={idx} position={bp}>
+          <sphereGeometry args={[0.105, 8, 8]} />
+          <meshStandardMaterial
+            color={isOn ? '#fff4c2' : '#cfc9be'}
+            emissive={isOn ? '#ffa726' : '#000000'}
+            emissiveIntensity={isOn ? 2.4 : 0}
+          />
+        </mesh>
+      ))}
+      {isOn && (
+        <>
+          <mesh position={[0, 0, -0.03]}>
+            <circleGeometry args={[2.35, 24]} />
+            <meshBasicMaterial color="#ffd573" transparent opacity={0.26} depthWrite={false} />
+          </mesh>
+          <pointLight
+            position={[0, 0, 1.1]}
+            color="#ffc966"
+            intensity={16}
+            distance={13}
+            decay={1.7}
+          />
+        </>
+      )}
+    </group>
+  );
+};
+
+const CAR_LENGTH_FT: Record<HouseholdCarId, number> = {
+  miata: 12.5,
+  rivian_r2: 15.26,
+  cx9: 15.85,
+  guest: 14.8,
+};
+
+/** Resolves active 2-car-wide driveway slots (Front-Left + Front-Right, plus Rear Blocker on the deep East apron!) */
+function resolveDrivewaySlots(
+  lineup: string,
+  haJsonState?: string
+): DrivewaySlotConfig[] {
+  if (lineup === 'live_ha' && haJsonState && haJsonState.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(haJsonState) as Record<string, string>;
+      const valid = (v?: string): v is HouseholdCarId =>
+        v === 'miata' || v === 'cx9' || v === 'rivian_r2' || v === 'guest';
+
+      const fl = parsed.fl ?? parsed.front_left ?? parsed.left;
+      const fr = parsed.fr ?? parsed.front_right ?? parsed.right;
+      const rb = parsed.rb ?? parsed.rear_blocker ?? parsed.center;
+      const st = parsed.st ?? parsed.street ?? parsed.street_curb_car;
+      const hasBlocker = valid(rb);
+
+      const slots: DrivewaySlotConfig[] = [];
+      const flLen = valid(fl) ? CAR_LENGTH_FT[fl] : 12.5;
+      const flZ = hasBlocker ? 23.25 + flLen / 2 : 25.8 + flLen / 2;
+
+      if (valid(fl)) {
+        slots.push({
+          car: fl,
+          // Stairs/East lane (-X): pulls up tighter to garage when a 3rd car blocks in behind
+          pos: [-4.6, 0.28, flZ],
+          rotY: -0.025,
+          backedIn: (parsed.fl_dir ?? parsed.front_left_dir) === 'out',
+        });
+      }
+      if (valid(fr)) {
+        const frLen = CAR_LENGTH_FT[fr];
+        slots.push({
+          car: fr,
+          // Tree/West lane (+X)
+          pos: [4.8, 0.28, (hasBlocker ? 23.25 : 25.4) + frLen / 2],
+          rotY: -0.025,
+          backedIn: (parsed.fr_dir ?? parsed.front_right_dir) === 'out',
+        });
+      }
+      if (valid(rb)) {
+        const rbLen = CAR_LENGTH_FT[rb];
+        const rbZ = valid(fl) ? flZ + flLen / 2 + 1.35 + rbLen / 2 : 44.6;
+        slots.push({
+          car: rb,
+          // Parked behind Front-Left on the deeper East concrete apron, blocking in!
+          pos: [-4.6, 0.28, rbZ],
+          rotY: -0.06,
+          backedIn: (parsed.rb_dir ?? parsed.rear_blocker_dir) === 'out',
+        });
+      }
+      if (valid(st)) {
+        const stX = 7.4;
+        slots.push({
+          car: st,
+          // Parallel-parked along the far curb across Sierra Point Rd (upper-left of camera view!)
+          pos: [stX, 0.24, zCurbEdge(stX) + 14.8],
+          rotY: Math.atan2(-1, 0.44),
+          backedIn: (parsed.st_dir ?? parsed.street_dir) === 'right',
+          streetParked: true,
+        });
+      }
+      return slots;
+    } catch {
+      // Fall back to UI preset
+    }
+  }
+
+  switch (lineup) {
+    case 'street_3':
+      // 2 cars side-by-side in the driveway + 3rd car parallel-parked across Sierra Point Rd!
+      return [
+        { car: 'miata', pos: [-4.5, 0.28, 32.2], rotY: -0.03 },
+        { car: 'rivian_r2', pos: [4.8, 0.28, 33.4], rotY: -0.03 },
+        {
+          car: 'cx9',
+          pos: [7.4, 0.24, zCurbEdge(7.4) + 14.8],
+          rotY: Math.atan2(-1, 0.44),
+          streetParked: true,
+        },
+      ];
+    case 'all_3':
+      // Strictly 2-cars-wide: Miata (Front-Left) + CX-9 (Front-Right) near garage, Rivian R2 parked behind Miata blocking in!
+      return [
+        { car: 'miata', pos: [-4.6, 0.28, 29.5], rotY: -0.025 },
+        { car: 'cx9', pos: [4.8, 0.28, 31.2], rotY: -0.025 },
+        { car: 'rivian_r2', pos: [-4.6, 0.28, 44.7], rotY: -0.06, backedIn: true },
+      ];
+    case 'r2_cx9':
+      return [
+        { car: 'rivian_r2', pos: [-4.5, 0.28, 33.4], rotY: -0.03, backedIn: true },
+        { car: 'cx9', pos: [4.8, 0.28, 33.3], rotY: -0.025 },
+      ];
+    case 'miata_r2':
+      // Matches live driveway: Silver Miata nose-in on stairs/left, Forest Green Rivian R2 nose-in on tree/right!
+      return [
+        { car: 'miata', pos: [-4.5, 0.28, 32.2], rotY: -0.03 },
+        { car: 'rivian_r2', pos: [4.8, 0.28, 33.4], rotY: -0.03 },
+      ];
+    case 'empty':
+      return [];
+    case 'miata_cx9':
+    default:
+      return [
+        { car: 'miata', pos: [-4.5, 0.28, 33.8], rotY: -0.03 },
+        { car: 'cx9', pos: [4.8, 0.28, 33.3], rotY: -0.025 },
+      ];
+  }
+}
+
+const ROOM_FLOOR_COLORS: Record<string, string> = {
+  living_room: '#e9cba0',
+  kitchen: '#eadbc2',
+  dining_room: '#e4c396',
+  downstairs_bath: '#dce6e2',
+  laundry: '#e6dfd2',
+  guest_room: '#ead2ab',
+  dog_room: '#e7cba2',
+  bedroom: '#8a6142',
+  sam_s_office: '#e3c193',
+  upstairs_bath: '#d8e4e0',
+};
+
+/** Animated Linen Beige Yoolax Roller Shade mounted inside the Level 3 Bedroom front window */
+const BedroomRollerShade3D: React.FC<{
+  onPointerDown: (e: ThreeEvent<PointerEvent>) => void;
+  onClick: (e: ThreeEvent<MouseEvent>) => void;
+  pointerHandlers: { onPointerOver?: () => void; onPointerOut?: () => void };
+}> = ({ onPointerDown, onClick, pointerHandlers }) => {
+  const shadeEnt = useHomeStore((s) => s.entities[BEDROOM_BLINDS_ID]);
+  const sheetRef = useRef<THREE.Mesh>(null);
+  const barRef = useRef<THREE.Mesh>(null);
+  const curDropRef = useRef(0.25);
+
+  const rawPos = shadeEnt?.attributes?.current_position;
+  const openFrac =
+    typeof rawPos === 'number' && Number.isFinite(rawPos)
+      ? THREE.MathUtils.clamp(rawPos / 100, 0, 1)
+      : shadeEnt?.state === 'closed'
+      ? 0
+      : 0.75;
+  const targetDrop = 1 - openFrac; // 0 = fully rolled up, 1 = fully closed covering 3.0' window
+  const fullH = 2.92;
+  const topY = 4.92;
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    curDropRef.current += (targetDrop - curDropRef.current) * Math.min(1, dt * 6);
+    const dropH = Math.max(0.14, curDropRef.current * fullH);
+    if (sheetRef.current) {
+      sheetRef.current.scale.y = dropH;
+      sheetRef.current.position.y = topY - dropH / 2;
+    }
+    if (barRef.current) {
+      barRef.current.position.y = topY - dropH - 0.04;
+    }
+  });
+
+  return (
+    <group
+      position={[-6.8, 0, -0.52]}
+      onPointerDown={onPointerDown}
+      onClick={onClick}
+      {...pointerHandlers}
+    >
+      {/* Matching Linen Beige Valance Cassette */}
+      <InkBox pos={[0, topY + 0.14, 0]} size={[6.95, 0.28, 0.34]} color="#d8c8af" />
+      {/* Animated Blackout Linen Roller Sheet */}
+      <mesh ref={sheetRef} position={[0, topY - 0.4, 0.04]} castShadow>
+        <boxGeometry args={[6.82, 1, 0.05]} />
+        <meshStandardMaterial color="#e3d5be" roughness={0.92} />
+        <Edges threshold={24} color={INK} />
+      </mesh>
+      {/* Weighted Bottom Hem Bar */}
+      <mesh ref={barRef} position={[0, topY - 0.85, 0.05]} castShadow>
+        <boxGeometry args={[6.86, 0.09, 0.1]} />
+        <meshStandardMaterial color="#cbb99c" roughness={0.75} />
+        <Edges threshold={22} color={INK} />
+      </mesh>
+    </group>
+  );
+};
+
+export const StorybookHouse: React.FC<{
+  floorOffsetsRef: React.MutableRefObject<{ y1: number; y2: number; y3: number }>;
+}> = ({ floorOffsetsRef }) => {
+  const l1WorldYRef = useRef(0);
+  const l2WorldYRef = useRef(8);
+  const l3WorldYRef = useRef(16);
+
+  const l2GroupRef = useRef<THREE.Group>(null);
+  const l3GroupRef = useRef<THREE.Group>(null);
+  const garageSectionRefs = useRef<(THREE.Group | null)[]>([null, null, null, null]);
+  const garageWorkLightRef = useRef<THREE.PointLight>(null);
+
+  const garageSectionMaterials = useMemo(() => createGarageSectionMaterials(), []);
+  const addressPlaqueMaterials = useMemo(() => createAddressPlaqueMaterials(), []);
+
+  const exploded = useHomeStore((s) => s.exploded);
+  const dollhouse = useHomeStore((s) => s.dollhouse);
+  const focusPreset = useHomeStore((s) => s.focusPreset);
+  const drivewayLineup = useHomeStore((s) => s.drivewayLineup);
+  const hourlyForecast = useHomeStore((s) => s.hourlyForecast);
+  const garagePreviewMode = useHomeStore((s) => s.garagePreviewMode);
+  const entities = useHomeStore((s) => s.entities);
+  const selectDevice = useHomeStore((s) => s.selectDevice);
+  const toggleDevice = useHomeStore((s) => s.toggleDevice);
+
+  const editMode = useLayoutStore((s) => s.editMode);
+  const activeFloor = useLayoutStore((s) => s.activeFloor);
+  const fullWallsInEdit = useLayoutStore((s) => s.fullWallsInEdit);
+  const rooms = useLayoutStore((s) => s.rooms);
+  const layoutItems = useLayoutStore((s) => s.items);
+  const devicePositions = useLayoutStore((s) => s.devicePositions);
+
+  const editFloor = editMode ? activeFloor : null;
+
+  const garageEntity = entities['cover.garage_door'];
+  const liveGarageState = garageEntity?.state ?? 'closed';
+  const garageState =
+    garagePreviewMode === 'open'
+      ? 'opening'
+      : garagePreviewMode === 'closed'
+      ? 'closing'
+      : liveGarageState;
+  const garagePosAttr =
+    garagePreviewMode !== 'live_ha'
+      ? undefined
+      : typeof garageEntity?.attributes?.current_position === 'number'
+      ? THREE.MathUtils.clamp(garageEntity.attributes.current_position / 100, 0, 1)
+      : undefined;
+  const donutLivingOn = entities['light.lamp_donut_living']?.state === 'on';
+  const orbLivingOn = entities['light.lamp_orb_living']?.state === 'on';
+  const starFrontOn = entities['switch.tp_link_smart_plug_0d7a_plug_2']?.state === 'on';
+  const drivewayStringsOn =
+    entities['switch.tp_link_smart_plug_0d7a_driveway_string_lights']?.state === 'on';
+  const backyardStringsOn =
+    entities['switch.tp_link_smart_plug_2089_backyard_hanging_lights']?.state === 'on';
+  const roundBedOn = entities['light.lamp_round_bedroom']?.state === 'on';
+  const wovenBedOn = entities['light.lamp_woven']?.state === 'on';
+  const orbOfficeOn = entities['light.lamp_orb_office']?.state === 'on';
+  const mushroomOfficeOn = entities['light.lamp_mushroom_office']?.state === 'on';
+  const donutOfficeOn = entities['light.lamp_donut_office']?.state === 'on';
+
+  const getLampPos = (id: string, fallback: [number, number, number]) =>
+    devicePositions[id] || fallback;
+
+  const directLightHoldRef = useRef<{
+    timer: number | null;
+    down: boolean;
+    sx: number;
+    sy: number;
+    moved: boolean;
+    longPressed: boolean;
+  }>({
+    timer: null,
+    down: false,
+    sx: 0,
+    sy: 0,
+    moved: false,
+    longPressed: false,
+  });
+
+  useEffect(() => {
+    const clearTimer = () => {
+      if (directLightHoldRef.current.timer !== null) {
+        window.clearTimeout(directLightHoldRef.current.timer);
+        directLightHoldRef.current.timer = null;
+      }
+    };
+    const onMove = (ev: PointerEvent) => {
+      if (!directLightHoldRef.current.down) return;
+      if (
+        Math.hypot(
+          ev.clientX - directLightHoldRef.current.sx,
+          ev.clientY - directLightHoldRef.current.sy
+        ) > 10
+      ) {
+        directLightHoldRef.current.moved = true;
+        clearTimer();
+      }
+    };
+    const onUp = () => {
+      directLightHoldRef.current.down = false;
+      clearTimer();
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      clearTimer();
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, []);
+
+  const handleDirectLightPointerDown =
+    (entityId: string) => (e: ThreeEvent<PointerEvent>) => {
+      if (editMode) return;
+      if (directLightHoldRef.current.timer !== null) {
+        window.clearTimeout(directLightHoldRef.current.timer);
+      }
+      directLightHoldRef.current = {
+        timer: window.setTimeout(() => {
+          if (!directLightHoldRef.current.down || directLightHoldRef.current.moved) return;
+          directLightHoldRef.current.longPressed = true;
+          if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            navigator.vibrate?.(14);
+          }
+          selectDevice(entityId);
+        }, 420),
+        down: true,
+        sx: e.nativeEvent.clientX,
+        sy: e.nativeEvent.clientY,
+        moved: false,
+        longPressed: false,
+      };
+    };
+
+  const handleDirectDeviceClick =
+    (entityId: string, shouldToggle: boolean) => (e: ThreeEvent<MouseEvent>) => {
+      if (editMode) return;
+      e.stopPropagation();
+      if (shouldToggle) {
+        if (directLightHoldRef.current.longPressed || directLightHoldRef.current.moved) {
+          return;
+        }
+        toggleDevice(entityId);
+        return;
+      }
+      selectDevice(entityId);
+    };
+
+  const pointerHandlers = editMode
+    ? {}
+    : {
+        onPointerOver: () => {
+          document.body.style.cursor = 'pointer';
+        },
+        onPointerOut: () => {
+          document.body.style.cursor = 'auto';
+        },
+      };
+
+  const garageProgress = useRef(0);
+  const peel2Ref = useRef(0);
+  const peel3Ref = useRef(0);
+
+  useFrame((_, delta) => {
+    const dt = Math.min(1, delta * 7.5);
+    const peelDt = Math.min(1, delta * 12.0);
+    const peel2Target = !editMode && !exploded && focusPreset === 'floor1' ? 1 : 0;
+    const peel3Target =
+      !editMode && !exploded && (focusPreset === 'floor1' || focusPreset === 'floor2') ? 1 : 0;
+
+    peel2Ref.current = THREE.MathUtils.lerp(peel2Ref.current, peel2Target, peelDt);
+    peel3Ref.current = THREE.MathUtils.lerp(peel3Ref.current, peel3Target, peelDt);
+
+    const liftL2 = exploded ? 12 : peel2Ref.current * 4.5;
+    const liftL3 = exploded ? 25 : peel3Ref.current * 4.5;
+
+    const targetY2 = 8 + liftL2;
+    const targetY3 = 16 + liftL3;
+
+    floorOffsetsRef.current.y2 = THREE.MathUtils.lerp(floorOffsetsRef.current.y2, targetY2, dt);
+    floorOffsetsRef.current.y3 = THREE.MathUtils.lerp(floorOffsetsRef.current.y3, targetY3, dt);
+    l2WorldYRef.current = floorOffsetsRef.current.y2;
+    l3WorldYRef.current = floorOffsetsRef.current.y3;
+
+    if (l2GroupRef.current) {
+      l2GroupRef.current.position.y = floorOffsetsRef.current.y2;
+      l2GroupRef.current.visible = !(editMode && editFloor === 1) && peel2Ref.current < 0.92;
+      const s2 = 1 - peel2Ref.current * 0.06;
+      l2GroupRef.current.scale.set(s2, 1 - peel2Ref.current * 0.28, s2);
+    }
+    if (l3GroupRef.current) {
+      l3GroupRef.current.position.y = floorOffsetsRef.current.y3;
+      l3GroupRef.current.visible =
+        !(editMode && editFloor !== null && editFloor < 3) && peel3Ref.current < 0.92;
+      const s3 = 1 - peel3Ref.current * 0.06;
+      l3GroupRef.current.scale.set(s3, 1 - peel3Ref.current * 0.28, s3);
+    }
+
+    // Smooth sectional garage door target & realistic J-track roll-up speed
+    const targetGarage =
+      garageState === 'opening'
+        ? Math.max(garagePosAttr ?? 0, 1)
+        : garageState === 'closing'
+        ? Math.min(garagePosAttr ?? 1, 0)
+        : garageState === 'open'
+        ? garagePosAttr !== undefined && garagePosAttr > 0
+          ? garagePosAttr
+          : 1
+        : 0;
+
+    if (garageState === 'opening' || garageState === 'closing') {
+      const step = delta * 0.32; // ~3.1s realistic overhead sectional door travel
+      if (garageProgress.current < targetGarage) {
+        garageProgress.current = Math.min(targetGarage, garageProgress.current + step);
+      } else if (garageProgress.current > targetGarage) {
+        garageProgress.current = Math.max(targetGarage, garageProgress.current - step);
+      }
+    } else {
+      garageProgress.current = THREE.MathUtils.lerp(
+        garageProgress.current,
+        targetGarage,
+        Math.min(1, delta * 3.8)
+      );
+    }
+
+    const p = garageProgress.current;
+    const sectionH = 1.455;
+    const fullTravel = 6.08;
+    for (let i = 0; i < 4; i++) {
+      const secGroup = garageSectionRefs.current[i];
+      if (!secGroup) continue;
+      const s = (i + 0.5) * sectionH + p * fullTravel;
+      const pose = sampleGarageTrackPose(s);
+      secGroup.position.set(1.75, pose.y, pose.z);
+      secGroup.rotation.x = pose.rotX;
+    }
+
+    if (garageWorkLightRef.current) {
+      garageWorkLightRef.current.intensity = p > 0.02 ? THREE.MathUtils.lerp(0, 14, Math.min(1, p * 1.8)) : 0;
+    }
+  });
+
+  const frontRoofGeo = useMemo(() => {
+    const geo = new THREE.BufferGeometry();
+    const eaveY = 0;
+    const ridgeY = 1.65;
+    const vertices = new Float32Array([
+      -12.7, eaveY, 23.7, 12.7, eaveY, 23.7, 0.0, ridgeY, 12.5,
+      -12.7, eaveY, 23.7, 0.0, ridgeY, 12.5, 0.0, ridgeY, 0.0,
+      -12.7, eaveY, 23.7, 0.0, ridgeY, 0.0, -12.7, eaveY, 0.0,
+       12.7, eaveY, 23.7, 12.7, eaveY, 0.0, 0.0, ridgeY, 0.0,
+       12.7, eaveY, 23.7, 0.0, ridgeY, 0.0, 0.0, ridgeY, 12.5,
+    ]);
+    geo.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+    geo.computeVertexNormals();
+    return geo;
+  }, []);
+
+  // Trapezoidal Lot Plinth, Sculpted Side Hillside Slopes, Full Driveway & Voronoi Polygonal Flagstones
+  const siteGeos = useMemo(() => {
+    const xL = -16.2;
+    const xR = 16.2;
+    const zBack = -49.5;
+    const zRoadL = zSidewalkInner(xL) + 25.2;
+    const zRoadR = zSidewalkInner(xR) + 25.2;
+
+    const lotPoly: Pt2[] = [
+      [xL, zRoadL],
+      [xR, zRoadR],
+      [xR, zBack],
+      [xL, zBack],
+    ];
+    const deepEarth = extrudePolygonXZ(lotPoly, 2.2);
+    const midEarth = extrudePolygonXZ(lotPoly, 1.8);
+    const topGrass = extrudePolygonXZ(lotPoly, 0.24);
+
+    // Strictly 2-Car-Wide Concrete Driveway + Apron continuous out to the diagonal street curb!
+    const dXL = -9.55;
+    const dXR = 10.85;
+    const drivewayPoly: Pt2[] = [
+      [dXL, zCurbEdge(dXL)],
+      [dXR, zCurbEdge(dXR)],
+      [dXR, 22.7],
+      [dXL, 22.7],
+    ];
+    const drivewaySlab = extrudePolygonXZ(drivewayPoly, 0.22);
+
+    // Sidewalk flanking driveway & Sierra Point Road beyond curb
+    const sidewalkPoly: Pt2[] = [
+      [xL, zCurbEdge(xL)],
+      [xR, zCurbEdge(xR)],
+      [xR, zSidewalkInner(xR)],
+      [xL, zSidewalkInner(xL)],
+    ];
+    const sidewalkSlab = extrudePolygonXZ(sidewalkPoly, 0.2);
+
+    const roadPoly: Pt2[] = [
+      [xL, zSidewalkInner(xL) + 22.4],
+      [xR, zSidewalkInner(xR) + 22.4],
+      [xR, zCurbEdge(xR)],
+      [xL, zCurbEdge(xL)],
+    ];
+    const roadSlab = extrudePolygonXZ(roadPoly, 0.14);
+
+    const farCurbPoly: Pt2[] = [
+      [xL, zSidewalkInner(xL) + 23.5],
+      [xR, zSidewalkInner(xR) + 23.5],
+      [xR, zSidewalkInner(xR) + 22.4],
+      [xL, zSidewalkInner(xL) + 22.4],
+    ];
+    const farCurbSlab = extrudePolygonXZ(farCurbPoly, 0.22);
+
+    // Natural Sloped Hillside Banks on East (-X) and West (+X) sides (eliminating the old rectangular green cliff!)
+    const eastSlope = createSideSlopeGeo(4.1, [
+      [-48.5, 0],
+      [-48.5, 7.55],
+      [-22.8, 7.55],
+      [-2.2, 6.7],
+      [4.0, 6.7],
+      [25.0, 4.4],
+      [46.0, 0.1],
+      [46.0, 0],
+    ]);
+    const westSlope = createSideSlopeGeo(4.1, [
+      [-48.5, 0],
+      [-48.5, 7.55],
+      [-2.0, 7.55],
+      [22.5, 0.15],
+      [22.5, 0],
+    ]);
+
+    // Backyard Curved Flagstone Patio Mortar Bed & Multi-Sided Voronoi Polygonal Flagstones
+    const patioConvexPoly: Pt2[] = [
+      [-14.75, -22.85],
+      [11.45, -22.85],
+      [11.45, -29.3],
+      [7.4, -32.1],
+      [3.4, -34.2],
+      [-1.6, -35.35],
+      [-6.9, -34.5],
+      [-11.7, -32.4],
+      [-14.75, -29.4],
+    ];
+    const patioMortarBed = extrudePolygonXZ(patioConvexPoly, 0.06);
+    const patioVoronoiStones = buildVoronoiFlagstones(patioConvexPoly, 1.95, 0.08, 0.075, 11);
+
+    // Single Seamless Green Turf Lawn Mesh (no internal seam lines!)
+    const lawnPoly: Pt2[] = [
+      [-14.75, -29.0],
+      [6.48, -29.0],
+      [6.48, -47.7],
+      [-14.75, -47.7],
+    ];
+    const lawnSlab = extrudePolygonXZ(lawnPoly, 0.06);
+
+    // East Side Walkway Flagstone Section (Z = -21.4 to -2.3, X = -14.72 to -12.02)
+    const eastWalkPoly: Pt2[] = [
+      [-14.72, -2.3],
+      [-12.02, -2.3],
+      [-12.02, -21.4],
+      [-14.72, -21.4],
+    ];
+    const eastWalkMortar = extrudePolygonXZ(eastWalkPoly, 0.08);
+    const eastWalkVoronoiStones = buildVoronoiFlagstones(eastWalkPoly, 1.42, 0.065, 0.07, 47);
+
+    return {
+      deepEarth,
+      midEarth,
+      topGrass,
+      drivewaySlab,
+      sidewalkSlab,
+      roadSlab,
+      farCurbSlab,
+      eastSlope,
+      westSlope,
+      patioMortarBed,
+      patioVoronoiStones,
+      lawnSlab,
+      eastWalkMortar,
+      eastWalkVoronoiStones,
+    };
+  }, []);
+
+  const l2FloorPads = rooms.filter((r) => r.floor === 2 && ROOM_FLOOR_COLORS[r.id]);
+  const splitStepOpening = useMemo(() => resolveSplitStepOpening(layoutItems), [layoutItems]);
+
+  const donutLivingPos = getLampPos('light.lamp_donut_living', [-5.8, 2.4, 15.8]);
+  const orbLivingPos = getLampPos('light.lamp_orb_living', [8.6, 3.6, 19.2]);
+  const roundBedPos = getLampPos('light.lamp_round_bedroom', [-2.95, 2.9, -1.45]);
+  const wovenBedPos = getLampPos('light.lamp_woven', [-10.55, 3.1, -18.0]);
+  const orbOfficePos = getLampPos('light.lamp_orb_office', [10.3, 3.9, -1.6]);
+  const mushroomOfficePos = getLampPos('light.lamp_mushroom_office', [-0.85, 3.1, -9.65]);
+  const donutOfficePos = getLampPos('light.lamp_donut_office', [10.9, 3.3, -5.8]);
+
+  const showFrontFull = (!dollhouse && !editMode) || (!editMode && focusPreset === 'front');
+  const weatherMood = useMemo(
+    () => resolveWeatherMood(entities, editMode, hourlyForecast),
+    [entities, editMode, hourlyForecast]
+  );
+  const wetPavement = weatherMood.isRaining && !editMode;
+  const haDrivewayJson = entities['input_text.driveway_cars_state']?.state;
+  const activeDrivewaySlots = useMemo(
+    () => resolveDrivewaySlots(drivewayLineup, haDrivewayJson),
+    [drivewayLineup, haDrivewayJson]
+  );
+
+  return (
+    <group>
+      {/* ================= TRAPEZOIDAL LOT PLINTH, SCULPTED HILLSIDE & FULL DRIVEWAY ================= */}
+      <group>
+        <mesh position={[0, -4.0, 0]} rotation={[-Math.PI / 2, 0, 0]} geometry={siteGeos.deepEarth} receiveShadow>
+          <meshStandardMaterial color="#b3926f" roughness={0.95} />
+          <Edges threshold={18} color={INK} />
+        </mesh>
+        <mesh position={[0, -1.8, 0]} rotation={[-Math.PI / 2, 0, 0]} geometry={siteGeos.midEarth} receiveShadow>
+          <meshStandardMaterial color="#cbb08e" roughness={0.95} />
+          <Edges threshold={18} color={INK} />
+        </mesh>
+        <mesh position={[0, -0.22, 0]} rotation={[-Math.PI / 2, 0, 0]} geometry={siteGeos.topGrass} receiveShadow>
+          <meshStandardMaterial color="#b6ca97" roughness={0.94} />
+          <Edges threshold={18} color={INK} />
+        </mesh>
+
+        {/* Rear Hillside Core directly beneath Backyard & Rear Crawlspace (no protruding side cliffs!) */}
+        <InkBox pos={[0, 3.75, -25.1]} size={[24.0, 7.5, 46.8]} color="#9fb682" receiveShadow />
+        {/* Smooth Tapered East (-X) & West (+X) Hillside Slopes */}
+        <mesh position={[-16.1, 0, 0]} rotation={[0, Math.PI / 2, 0]} geometry={siteGeos.eastSlope} receiveShadow>
+          <meshStandardMaterial color="#9fb682" roughness={0.94} />
+          <Edges threshold={18} color={INK} />
+        </mesh>
+        <mesh position={[12.0, 0, 0]} rotation={[0, Math.PI / 2, 0]} geometry={siteGeos.westSlope} receiveShadow>
+          <meshStandardMaterial color="#9fb682" roughness={0.94} />
+          <Edges threshold={18} color={INK} />
+        </mesh>
+
+        {/* Diagonal Sierra Point Road, Sidewalk & Full Two-Car Concrete Driveway (subtle wet sheen in rain!) */}
+        <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} geometry={siteGeos.roadSlab} receiveShadow>
+          <meshStandardMaterial
+            color={wetPavement ? '#726f6a' : '#8c877f'}
+            roughness={wetPavement ? 0.44 : 0.92}
+            metalness={wetPavement ? 0.12 : 0.02}
+          />
+          <Edges threshold={15} color={INK} />
+        </mesh>
+        <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]} geometry={siteGeos.sidewalkSlab} receiveShadow>
+          <meshStandardMaterial
+            color={wetPavement ? '#d2cbba' : '#dfd8c8'}
+            roughness={wetPavement ? 0.54 : 0.9}
+            metalness={wetPavement ? 0.08 : 0.02}
+          />
+          <Edges threshold={15} color={INK} />
+        </mesh>
+        <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]} geometry={siteGeos.farCurbSlab} receiveShadow>
+          <meshStandardMaterial
+            color={wetPavement ? '#cbc4b4' : '#dad3c3'}
+            roughness={wetPavement ? 0.56 : 0.91}
+            metalness={wetPavement ? 0.06 : 0.02}
+          />
+          <Edges threshold={15} color={INK} />
+        </mesh>
+        <mesh position={[0, 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]} geometry={siteGeos.drivewaySlab} receiveShadow>
+          <meshStandardMaterial
+            color={wetPavement ? '#ded7c8' : '#ece6d8'}
+            roughness={wetPavement ? 0.52 : 0.88}
+            metalness={wetPavement ? 0.09 : 0.02}
+          />
+          <Edges threshold={15} color={INK} />
+        </mesh>
+
+        {/* Concrete Driveway Expansion Score Lines & Painted White Road Shoulder Line */}
+        <Line
+          points={[
+            [0.3, 0.3, 23.0],
+            [0.3, 0.3, zCurbEdge(0.3)],
+          ]}
+          color="#b5ad9e"
+          lineWidth={1.2}
+        />
+        <Line
+          points={[
+            [-9.4, 0.3, 35.8],
+            [10.75, 0.3, 35.8],
+          ]}
+          color="#b5ad9e"
+          lineWidth={1.1}
+        />
+        <Line
+          points={[
+            [-9.45, 0.3, zSidewalkInner(-9.45)],
+            [10.75, 0.3, zSidewalkInner(10.75)],
+          ]}
+          color="#bdb5a6"
+          lineWidth={1.1}
+        />
+        <Line
+          points={[
+            [-15.8, 0.22, zCurbEdge(-15.8) + 0.45],
+            [15.8, 0.22, zCurbEdge(15.8) + 0.45],
+          ]}
+          color="#f3efe6"
+          lineWidth={1.6}
+        />
+        <Line
+          points={[
+            [-15.5, 0.22, zCurbEdge(-15.5) + 9.4],
+            [15.5, 0.22, zCurbEdge(15.5) + 9.4],
+          ]}
+          color="#dcd3c1"
+          lineWidth={1.3}
+          dashed
+          dashSize={1.8}
+          gapSize={1.4}
+        />
+
+        <DrivewayFleet3D slots={activeDrivewaySlots} />
+
+        {/* Right-Front Street Tree & Planter Bed beside 2-Car Driveway */}
+        <StorybookTree pos={[13.2, 0.1, 34.2]} scale={0.95} tint="#98bc76" />
+        <InkBox pos={[13.2, 0.35, 34.4]} size={[3.2, 0.45, 5.2]} color="#7f9e69" />
+
+        {/* Tucked Blue Recycle (Grey Lid) & Dark-Green Trash Wheelie Bins on Left by Garage Jamb (matching photo!) */}
+        <group position={[-7.85, 0.28, 24.0]} rotation={[0, 0.08, 0]}>
+          <InkBox pos={[0, 1.18, 0]} size={[1.28, 2.25, 1.38]} color="#2f4336" />
+          <InkBox pos={[0, 2.36, 0]} size={[1.38, 0.14, 1.48]} color="#384e3f" />
+          <InkBox pos={[0, 0.22, -0.68]} size={[1.36, 0.42, 0.16]} color="#1f2328" />
+        </group>
+        <group position={[-8.62, 0.28, 25.45]} rotation={[0, 0.14, 0]}>
+          <InkBox pos={[0, 1.18, 0]} size={[1.28, 2.25, 1.38]} color="#1e56b3" />
+          <InkBox pos={[0, 2.36, 0]} size={[1.38, 0.14, 1.48]} color="#c4cbd3" />
+          <InkBox pos={[0, 0.22, -0.68]} size={[1.36, 0.42, 0.16]} color="#1f2328" />
+        </group>
+
+        {/* Lush Hillside Greenery framing East Stairway & Side Walkway */}
+        <StorybookTree pos={[-15.2, 3.8, 34.5]} scale={1.1} tint="#7fa864" />
+        <StorybookTree pos={[-15.5, 6.8, 14.0]} scale={0.95} tint="#85ae69" />
+        <StorybookTree pos={[14.5, 6.2, -10.5]} scale={0.85} tint="#7fa36a" />
+      </group>
+
+      {/* ================= LEVEL 1: GARAGE PODIUM, TWO-STAGE STAIRS & EDITABLE RETAINING WALLS ================= */}
+      <group position={[0, 0, 0]}>
+        <InkBox pos={[1.75, 0.14, 10.5]} size={[20.5, 0.28, 25.0]} color="#dfd8cb" />
+        <InkBox pos={[-8.25, 3.9, 10.5]} size={[0.55, 7.4, 25.0]} color="#ccd7e0" />
+        <InkBox pos={[11.75, 3.9, 10.5]} size={[0.55, 7.4, 25.0]} color="#ccd7e0" />
+        <InkBox pos={[1.75, 3.9, -1.75]} size={[20.5, 7.4, 0.55]} color="#c4cfd8" />
+        {/* Soft Blue-Grey Stucco Garage Front Piers, Header Lintel & Right Corner Plinth Block */}
+        <InkBox pos={[-7.2, 3.9, 22.75]} size={[2.2, 7.4, 0.55]} color="#c3d0da" />
+        <InkBox pos={[10.7, 3.9, 22.75]} size={[2.2, 7.4, 0.55]} color="#c3d0da" />
+        <InkBox pos={[1.75, 7.0, 22.75]} size={[16.5, 1.2, 0.55]} color="#c3d0da" />
+        <InkBox pos={[10.52, 0.94, 23.12]} size={[1.38, 1.36, 0.34]} color="#c7d4de" />
+
+        {/* Crisp White Painted Wood Perimeter Garage Door Casing, Jamb Trim & Left Wireless Keypad */}
+        <InkBox pos={[-5.97, 3.32, 22.85]} size={[0.26, 6.08, 0.42]} color="#f5f7f9" />
+        <InkBox pos={[-6.06, 3.37, 23.06]} size={[0.32, 6.22, 0.09]} color="#fafbfc" />
+        <InkBox pos={[9.47, 3.32, 22.85]} size={[0.26, 6.08, 0.42]} color="#f5f7f9" />
+        <InkBox pos={[9.56, 3.37, 23.06]} size={[0.32, 6.22, 0.09]} color="#fafbfc" />
+        <InkBox pos={[1.75, 6.29, 22.85]} size={[15.7, 0.24, 0.42]} color="#f5f7f9" />
+        <InkBox pos={[1.75, 6.41, 23.06]} size={[15.94, 0.3, 0.1]} color="#fafbfc" />
+        {/* Small white wireless keypad mounted on left white door casing */}
+        <InkBox pos={[-6.07, 2.72, 23.13]} size={[0.13, 0.42, 0.07]} color="#edf1f4" />
+
+        {/* Internal Galvanized Overhead J-Tracks & Auto Garage Opener Ceiling Light */}
+        {[-5.86, 9.36].map((tx, idx) => (
+          <group key={`gtrack-${idx}`}>
+            <InkBox pos={[tx, 6.64, 17.8]} size={[0.1, 0.1, 8.2]} color="#909ba6" />
+            <InkBox pos={[tx, 7.05, 14.2]} size={[0.08, 0.78, 0.08]} color="#7f8a94" />
+          </group>
+        ))}
+        <InkBox
+          pos={[1.75, 7.28, 16.5]}
+          size={[2.6, 0.16, 0.65]}
+          color="#f7f2e4"
+          emissive="#ffd694"
+          emissiveIntensity={garageState !== 'closed' ? 0.85 : 0.05}
+        />
+        <pointLight
+          ref={garageWorkLightRef}
+          position={[1.75, 6.8, 16.5]}
+          color="#ffd89c"
+          intensity={0}
+          distance={18}
+          decay={1.6}
+        />
+
+        {/* 4 Articulated Flush Horizontal Walnut-Plank Garage Door Sections (Click directly to inspect!) */}
+        <group
+          onClick={handleDirectDeviceClick('cover.garage_door', false)}
+          {...pointerHandlers}
+        >
+          {[0, 1, 2, 3].map((secIdx) => (
+            <group
+              key={`gsec-${secIdx}`}
+              ref={(el) => {
+                garageSectionRefs.current[secIdx] = el;
+              }}
+              position={[1.75, 0.34 + (secIdx + 0.5) * 1.455, 22.86]}
+            >
+              <mesh material={garageSectionMaterials[secIdx]} castShadow receiveShadow>
+                <boxGeometry args={[15.16, 1.45, 0.2]} />
+                <Edges threshold={15} color="#3d2519" />
+              </mesh>
+              {/* Slim matte-black EPDM rubber bottom threshold seal on lowest section */}
+              {secIdx === 0 && (
+                <InkBox
+                  pos={[0, -0.755, 0]}
+                  size={[15.16, 0.07, 0.21]}
+                  color="#1e2126"
+                  edgeColor="#181a1e"
+                />
+              )}
+            </group>
+          ))}
+        </group>
+
+        {/* Wood Workbench Inside Garage */}
+        <group position={[1.2, 0.4, 15.8]}>
+          <InkBox pos={[0, 1.45, 0]} size={[7.6, 0.22, 2.4]} color="#c98e5b" />
+          <InkBox pos={[-3.5, 0.72, 0]} size={[0.28, 1.44, 2.2]} color="#a66d43" />
+          <InkBox pos={[3.5, 0.72, 0]} size={[0.28, 1.44, 2.2]} color="#a66d43" />
+          <InkBox pos={[0, 0.55, 0]} size={[7.2, 0.16, 2.1]} color="#b87d4e" />
+          <InkBox pos={[-1.8, 1.9, -0.3]} size={[1.6, 0.7, 1.2]} color="#4b79a1" />
+          <InkBox pos={[1.6, 1.85, 0.1]} size={[1.5, 0.6, 1.1]} color="#d9824c" />
+        </group>
+
+        {/* ---- TWO-STAGE FRONT STAIRCASE (RETAINING WALLS ARE NOW EDITABLE ITEMS ON LEVEL 1!) ---- */}
+        <group>
+          {/* Lower Concrete Landing, Low Cheek Planter & Bluestone Steps meeting the Sidewalk/Apron */}
+          <InkBox pos={[-12.0, 0.48, 48.6]} size={[4.1, 0.86, 3.6]} color="#9ea6aa" />
+          <InkBox pos={[-12.0, 0.95, 48.6]} size={[4.25, 0.12, 3.75]} color="#b7bfc2" />
+          <InkBox pos={[-12.1, 0.32, 51.1]} size={[4.2, 0.52, 1.5]} color="#a7afb3" />
+          <InkBox pos={[-12.1, 0.18, 52.5]} size={[4.3, 0.28, 1.4]} color="#b8c0c3" />
+          <InkBox pos={[-13.85, 1.15, 48.7]} size={[0.55, 1.4, 3.7]} color="#90989c" />
+
+          {/* Lower Flight: 9 Grey Stone/Concrete Steps */}
+          {Array.from({ length: 9 }).map((_, i) => {
+            const sy = 0.85 + (i + 1) * 0.39;
+            const sz = 46.1 - i * 1.12;
+            return (
+              <group key={`low-${i}`}>
+                <InkBox pos={[-11.9, sy, sz]} size={[3.7, 0.18, 1.22]} color="#bcc4c7" />
+                <InkBox pos={[-11.9, sy / 2, sz]} size={[3.5, sy, 1.12]} color="#dcdfe2" />
+              </group>
+            );
+          })}
+
+          {/* Flared concrete transition pad at base of stair retaining wall */}
+          <InkBox pos={[-9.1, 0.22, 47.9]} size={[2.2, 0.22, 4.6]} color="#e5e0d4" />
+
+          {/* Mid-Landing at Y=4.35 */}
+          <InkBox pos={[-11.6, 2.2, 35.1]} size={[3.8, 4.4, 2.9]} color="#e5e9ec" />
+          <InkBox pos={[-11.6, 4.45, 35.1]} size={[3.9, 0.2, 3.0]} color="#8d5e3f" />
+
+          {/* Lower Matte-Black Metal Horizontal-Bar Railing */}
+          {[45.8, 42.4, 39.0, 35.8].map((rz, idx) => {
+            const postBaseY = 1.6 + idx * 0.95;
+            return (
+              <InkBox
+                key={`lrp-${idx}`}
+                pos={[-9.85, postBaseY + 1.4, rz]}
+                size={[0.14, 2.8, 0.14]}
+                color="#26292e"
+              />
+            );
+          })}
+          <InkBox
+            pos={[-9.85, 4.75, 40.8]}
+            size={[0.18, 0.14, 11.0]}
+            rotation={[0.28, 0, 0]}
+            color="#26292e"
+          />
+          <InkBox
+            pos={[-9.85, 4.05, 40.8]}
+            size={[0.12, 0.08, 11.0]}
+            rotation={[0.28, 0, 0]}
+            color="#26292e"
+          />
+
+          {/* Upper Flight: 7 Warm Walnut Wood Steps on a clean recessed sloped stringer */}
+          <InkBox
+            pos={[-11.4, 6.0, 30.2]}
+            size={[2.4, 0.36, 7.6]}
+            rotation={[0.45, 0, 0]}
+            color="#704930"
+          />
+          {Array.from({ length: 7 }).map((_, i) => {
+            const sy = 4.5 + (i + 1) * 0.49;
+            const sz = 33.4 - i * 1.05;
+            return (
+              <InkBox
+                key={`up-${i}`}
+                pos={[-11.4, sy, sz]}
+                size={[3.4, 0.22, 1.12]}
+                color="#87583a"
+              />
+            );
+          })}
+
+          {/* Double Matte-Black Metal Horizontal-Bar Railings flanking Upper Wood Flight */}
+          {[-13.2, -9.6].map((rx, sideIdx) => (
+            <group key={`side-${sideIdx}`}>
+              {[33.4, 30.0, 26.8].map((rz, idx) => {
+                const py = 5.0 + idx * 1.45;
+                return (
+                  <InkBox
+                    key={idx}
+                    pos={[rx, py + 1.45, rz]}
+                    size={[0.14, 2.9, 0.14]}
+                    color="#26292e"
+                  />
+                );
+              })}
+              <InkBox
+                pos={[rx, 8.15, 30.1]}
+                size={[0.18, 0.14, 7.6]}
+                rotation={[0.42, 0, 0]}
+                color="#26292e"
+              />
+              <InkBox
+                pos={[rx, 7.35, 30.1]}
+                size={[0.12, 0.08, 7.6]}
+                rotation={[0.42, 0, 0]}
+                color="#26292e"
+              />
+            </group>
+          ))}
+
+          {/* Ghost reference outline of Level 2 Top Entry Porch when editing Level 1 retaining walls */}
+          {editMode && editFloor === 1 && (
+            <InkBox
+              pos={[-10.9, 7.82, 24.6]}
+              size={[5.4, 0.36, 3.6]}
+              color="#87583a"
+              opacity={0.45}
+            />
+          )}
+        </group>
+
+        <FloorEditableItems floor={1} floorWorldYRef={l1WorldYRef} />
+      </group>
+
+      {/* ================= LEVEL 2: MAIN FLOOR, EAST SIDE WALKWAY, PERGOLA/STAR & 30'×25' BACKYARD ================= */}
+      <group ref={l2GroupRef} position={[0, 8, 0]} visible={!(editMode && editFloor === 1)}>
+        <InkBox pos={[0, -0.25, 0]} size={[24.2, 0.5, 46.2]} color="#efe2ca" />
+
+        {l2FloorPads.map((r) => {
+          const [x0, x1, z0, z1] = r.bounds;
+          const padRise = splitRiseAt(2, (x0 + x1) / 2, (z0 + z1) / 2);
+          return (
+            <InkBox
+              key={r.id}
+              pos={[(x0 + x1) / 2, padRise + 0.04, (z0 + z1) / 2]}
+              size={[x1 - x0, 0.08, z1 - z0]}
+              color={ROOM_FLOOR_COLORS[r.id]}
+            />
+          );
+        })}
+        {/* Split-level central hallway oak flooring leading cleanly to the base of the stairs */}
+        <InkBox pos={[-0.5, SPLIT_RISE + 0.04, -6.45]} size={[8.2, 0.08, 6.3]} color="#e5c89e" />
+
+        {/* ================= SPLIT LEVEL: REAR SECTION 3 STEPS UP FROM THE DINING ROOM ================= */}
+        {(() => {
+          // Steps live in the dining room and END at the partition wall's dining-side face.
+          const stepEnd = SPLIT_STEPS_END_Z;
+          const nx0 = Math.max(-11.8, splitStepOpening.x - splitStepOpening.width / 2);
+          const nx1 = Math.min(11.8, splitStepOpening.x + splitStepOpening.width / 2);
+          const slabColor = '#e9dcc4';
+          const riser = SPLIT_RISE / SPLIT_STEP_COUNT;
+          return (
+            <group>
+              {/* Raised platform: the whole rear section, starting right behind the partition wall */}
+              <InkBox
+                pos={[0, SPLIT_RISE / 2, (SPLIT_FRONT_Z + SPLIT_REAR_Z) / 2]}
+                size={[23.6, SPLIT_RISE, SPLIT_FRONT_Z - SPLIT_REAR_Z]}
+                color={slabColor}
+              />
+              {/* Raised oak threshold through the opening (top of the last riser) */}
+              <InkBox
+                pos={[(nx0 + nx1) / 2, SPLIT_RISE / 2, (stepEnd + SPLIT_FRONT_Z) / 2]}
+                size={[nx1 - nx0, SPLIT_RISE, stepEnd - SPLIT_FRONT_Z]}
+                color="#d6ab7c"
+              />
+              {/* 3 warm oak steps in the dining room (2 treads + final riser onto the threshold) */}
+              {Array.from({ length: SPLIT_STEP_COUNT - 1 }).map((_, i) => {
+                const top = riser * (i + 1);
+                // Front (dining-side, +Z) edge of tread i; the highest tread butts against the wall.
+                const zf = stepEnd + (SPLIT_STEP_COUNT - 1 - i) * SPLIT_STEP_TREAD;
+                return (
+                  <group key={`split-step-${i}`}>
+                    <InkBox
+                      pos={[(nx0 + nx1) / 2, top / 2, zf - SPLIT_STEP_TREAD / 2]}
+                      size={[nx1 - nx0, top, SPLIT_STEP_TREAD]}
+                      color="#d6ab7c"
+                    />
+                    <InkBox
+                      pos={[(nx0 + nx1) / 2, top - 0.04, zf - SPLIT_STEP_TREAD / 2 + 0.04]}
+                      size={[nx1 - nx0 + 0.04, 0.08, SPLIT_STEP_TREAD + 0.08]}
+                      color="#c48352"
+                    />
+                  </group>
+                );
+              })}
+              {/* Oak nosing on the top step edge */}
+              <InkBox
+                pos={[(nx0 + nx1) / 2, SPLIT_RISE - 0.04, stepEnd - 0.04]}
+                size={[nx1 - nx0 + 0.04, 0.08, 0.16]}
+                color="#c48352"
+              />
+            </group>
+          );
+        })()}
+
+        {/* ================= EAST (-X) SIDE WALKWAY: FLAGSTONES -> 3 WOOD STEPS -> REDWOOD DECKING ================= */}
+        <group>
+          {/* 1. Rear East Flagstone Walkway (Z = -22.9 to -2.2, stepped 0.85' below deck grade) */}
+          <InkBox pos={[-13.4, -1.08, -12.5]} size={[2.9, 0.45, 20.8]} color="#cfc6b4" />
+          {/* Two flagstone corner steps rising smoothly to Backyard Patio at Z = -22.9 */}
+          <InkBox pos={[-13.4, -0.56, -21.9]} size={[2.75, 0.28, 0.95]} color="#96a09e" />
+          <InkBox pos={[-13.4, -0.28, -22.6]} size={[2.75, 0.28, 0.85]} color="#859294" />
+          {/* Mortar bed & Voronoi polygonal flagstones along East walkway */}
+          <mesh
+            position={[0, -0.86, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            geometry={siteGeos.eastWalkMortar}
+            receiveShadow
+          >
+            <meshStandardMaterial color="#d8d0c0" roughness={0.93} />
+          </mesh>
+          {siteGeos.eastWalkVoronoiStones.map((cell, idx) => (
+            <mesh
+              key={`ew-${idx}`}
+              position={[0, -0.82, 0]}
+              rotation={[-Math.PI / 2, 0, 0]}
+              geometry={cell.geometry}
+              receiveShadow
+            >
+              <meshStandardMaterial color={cell.color} roughness={0.89} />
+              <Edges threshold={15} color="#3b322a" />
+            </mesh>
+          ))}
+          {/* Outer East Cream Stucco Parapet Wall beside Flagstone Section (real photo uploaded_media_3!) */}
+          <InkBox pos={[-14.9, 0.48, -11.5]} size={[0.38, 2.8, 22.8]} color="#efe4ce" />
+          {/* White Downspout Pipe on East House Wall (seen in uploaded_media_3!) */}
+          <InkBox pos={[-11.98, 3.6, -7.8]} size={[0.16, 7.6, 0.16]} color="#e8edf0" />
+
+          {/* 2. Three Warm Redwood / Mahogany Transition Steps rising from Flagstones to Wood Deck (Z = -2.1..-0.4) */}
+          <InkBox pos={[-13.42, -0.66, -2.05]} size={[2.8, 0.26, 0.82]} color="#7b4f34" />
+          <InkBox pos={[-13.42, -0.42, -1.3]} size={[2.8, 0.26, 0.82]} color="#87583a" />
+          <InkBox pos={[-13.42, -0.18, -0.55]} size={[2.8, 0.26, 0.82]} color="#915f40" />
+
+          {/* 3. Long Redwood Plank Side Deck Walkway (Z = -0.2 forward to Z = +22.8 Front Entry Porch!) */}
+          <InkBox pos={[-13.45, -0.18, 11.3]} size={[2.95, 0.36, 23.0]} color="#87583a" />
+          {/* Lateral Decking Plank Score Lines */}
+          {Array.from({ length: 13 }).map((_, idx) => {
+            const pz = 0.8 + idx * 1.7;
+            return (
+              <Line
+                key={`dp-${idx}`}
+                points={[
+                  [-14.85, 0.02, pz],
+                  [-12.02, 0.02, pz],
+                ]}
+                color="#5c3b26"
+                lineWidth={0.9}
+              />
+            );
+          })}
+          {/* Support Posts under Raised East Side Deck */}
+          {[2.0, 8.5, 15.0, 21.2].map((pz, idx) => (
+            <InkBox
+              key={`edp-${idx}`}
+              pos={[-14.65, -1.75, pz]}
+              size={[0.36, 3.2, 0.36]}
+              color="#6e472f"
+            />
+          ))}
+          {/* Matte-Black Horizontal-Bar Metal Guardrail running along East Side Deck to Front Porch */}
+          {[0.2, 4.8, 9.4, 14.0, 18.6, 22.8].map((pz, idx) => (
+            <InkBox
+              key={`erp-${idx}`}
+              pos={[-14.82, 1.5, pz]}
+              size={[0.13, 2.95, 0.13]}
+              color="#26292e"
+            />
+          ))}
+          <InkBox pos={[-14.82, 2.95, 11.5]} size={[0.16, 0.12, 22.8]} color="#26292e" />
+          <InkBox pos={[-14.82, 2.1, 11.5]} size={[0.1, 0.07, 22.8]} color="#26292e" />
+          <InkBox pos={[-14.82, 1.25, 11.5]} size={[0.1, 0.07, 22.8]} color="#26292e" />
+        </group>
+
+        {/* ---- FRONT ENTRY PORCH, BLACK BALCONY RAILING, BLUE POT & CEDAR PERGOLA ---- */}
+        <group>
+          {/* Cantilevered Wood Entry Porch Landing (meets East side deck walkway seamlessly at X=-14.9..-12!) */}
+          <InkBox pos={[-11.55, -0.18, 24.6]} size={[6.7, 0.36, 3.6]} color="#87583a" />
+          <InkBox pos={[-8.4, -2.0, 26.1]} size={[0.55, 3.6, 0.55]} color="#9e6840" />
+          {/* Matte-black horizontal-bar porch balcony railing */}
+          <InkBox pos={[-8.9, 1.55, 26.3]} size={[1.3, 3.0, 0.14]} color="#26292e" />
+          <InkBox pos={[-8.3, 1.55, 24.6]} size={[0.14, 3.0, 3.4]} color="#26292e" />
+          <InkBox pos={[-14.82, 1.55, 24.6]} size={[0.14, 3.0, 3.6]} color="#26292e" />
+          <InkBox pos={[-14.0, 1.55, 26.3]} size={[1.7, 3.0, 0.14]} color="#26292e" />
+          {/* Cobalt-blue glazed planter pot on front porch corner */}
+          <mesh position={[-8.85, 0.65, 25.45]} castShadow>
+            <cylinderGeometry args={[0.48, 0.36, 1.25, 12]} />
+            <meshStandardMaterial color="#24478f" roughness={0.55} />
+            <Edges threshold={22} color={INK} />
+          </mesh>
+          <mesh position={[-8.85, 1.55, 25.45]} castShadow>
+            <dodecahedronGeometry args={[0.55, 1]} />
+            <meshStandardMaterial color="#6d9b58" roughness={0.9} />
+            <Edges threshold={28} color={INK} />
+          </mesh>
+
+          {/* Warm Cedar/Redwood Entryway Pergola */}
+          {!editMode || fullWallsInEdit ? (
+            <group>
+              <InkBox pos={[-13.4, 3.75, 26.1]} size={[0.44, 7.5, 0.44]} color="#a9683d" />
+              <InkBox pos={[-8.5, 3.75, 26.1]} size={[0.44, 7.5, 0.44]} color="#a9683d" />
+              <InkBox pos={[-13.4, 3.75, 23.15]} size={[0.42, 7.5, 0.42]} color="#a9683d" />
+              <InkBox pos={[-13.4, 7.55, 24.8]} size={[0.38, 0.48, 4.4]} color="#b57145" />
+              <InkBox pos={[-8.5, 7.55, 24.8]} size={[0.38, 0.48, 4.4]} color="#b57145" />
+              {[23.1, 23.75, 24.4, 25.05, 25.7, 26.35, 26.95].map((rz, idx) => (
+                <InkBox
+                  key={idx}
+                  pos={[-10.8, 7.92, rz]}
+                  size={[6.8, 0.34, 0.22]}
+                  color="#c27b4d"
+                />
+              ))}
+              <InkBox
+                pos={[-7.85, 5.4, 23.12]}
+                size={[0.36, 0.62, 0.28]}
+                color="#fff0c4"
+                emissive={drivewayStringsOn || starFrontOn ? '#ffaa33' : '#ffd98a'}
+                emissiveIntensity={0.9}
+              />
+            </group>
+          ) : null}
+
+          <mesh position={[-6.0, 0.72, 23.08]} material={addressPlaqueMaterials} castShadow>
+            <boxGeometry args={[0.98, 0.46, 0.1]} />
+            <Edges threshold={15} color={INK} />
+          </mesh>
+        </group>
+
+        {/* ---- LARGE 5-POINTED FRONT FACADE STAR LIGHT (Tap to toggle, hold for menu!) ---- */}
+        {(!editMode || fullWallsInEdit) && (
+          <FrontFacadeStar3D
+            pos={[7.6, 4.25, 23.16]}
+            isOn={starFrontOn}
+            interactive={!editMode}
+            onPointerDown={handleDirectLightPointerDown('switch.tp_link_smart_plug_0d7a_plug_2')}
+            onClick={handleDirectDeviceClick('switch.tp_link_smart_plug_0d7a_plug_2', true)}
+          />
+        )}
+
+        {/* Dynamic Outer Walls with Automatic Doorway & Window Carving */}
+        <DynamicCutawayWall floor={2} x={0} z={22.8} width={24.0} depth={0.45} normal={[0, 1]} />
+        <DynamicCutawayWall floor={2} x={0} z={-22.8} width={24.0} depth={0.45} normal={[0, -1]} minH={2.1 + SPLIT_RISE} />
+        <DynamicCutawayWall
+          floor={2}
+          x={-11.8}
+          z={0}
+          width={0.45}
+          depth={46.0}
+          alongZ
+          normal={[-1, 0]}
+        />
+        <DynamicCutawayWall
+          floor={2}
+          x={11.8}
+          z={0}
+          width={0.45}
+          depth={46.0}
+          alongZ
+          normal={[1, 0]}
+        />
+
+        {/* Central Interior Staircase (12 closed-riser oak steps climbing from split-level hall z=-9.6 up to Level 3 landing z=-19.5) */}
+        {(() => {
+          const stepCount = 12;
+          const zStart = -9.6;
+          const zEnd = -19.5;
+          const treadD = (zStart - zEnd) / stepCount;
+          const riserH = (8.0 - SPLIT_RISE) / (stepCount + 1);
+          return (
+            <group>
+              {Array.from({ length: stepCount }).map((_, i) => {
+                const topY = SPLIT_RISE + (i + 1) * riserH;
+                const zCenter = zStart - (i + 0.5) * treadD;
+                return (
+                  <group key={`l2-stair-${i}`}>
+                    {/* Closed riser + solid step block */}
+                    <InkBox
+                      pos={[0, SPLIT_RISE + ((i + 1) * riserH) / 2, zCenter]}
+                      size={[3.38, (i + 1) * riserH, treadD]}
+                      color="#cfa172"
+                    />
+                    {/* Warm stained oak tread with subtle front nosing */}
+                    <InkBox
+                      pos={[0, topY - 0.04, zCenter + 0.04]}
+                      size={[3.42, 0.09, treadD + 0.09]}
+                      color="#b87642"
+                    />
+                  </group>
+                );
+              })}
+              {/* Wall-mounted oak handrail on right (+X) stairwell wall (shown when full walls are up) */}
+              {(!dollhouse || fullWallsInEdit) && (
+                <group position={[1.58, SPLIT_RISE + 4.95, -14.55]} rotation={[0.53, 0, 0]}>
+                  <InkBox pos={[0, 0, 0]} size={[0.12, 0.14, 11.2]} color="#9e6234" />
+                </group>
+              )}
+            </group>
+          );
+        })()}
+
+        {/* 3D Smart Lamp Meshes (Tap to toggle, press & hold for brightness menu!) */}
+        <mesh
+          position={[donutLivingPos[0], donutLivingPos[1] - 0.4, donutLivingPos[2]]}
+          rotation={[Math.PI / 5, 0.3, 0]}
+          onPointerDown={handleDirectLightPointerDown('light.lamp_donut_living')}
+          onClick={handleDirectDeviceClick('light.lamp_donut_living', true)}
+          {...pointerHandlers}
+        >
+          <torusGeometry args={[0.48, 0.22, 14, 24]} />
+          <meshStandardMaterial
+            color={donutLivingOn ? '#ff8c2b' : '#d6a47c'}
+            emissive={donutLivingOn ? '#ff7b00' : '#000000'}
+            emissiveIntensity={donutLivingOn ? 1.3 : 0}
+          />
+        </mesh>
+        <group
+          position={[orbLivingPos[0], 0, orbLivingPos[2]]}
+          onPointerDown={handleDirectLightPointerDown('light.lamp_orb_living')}
+          onClick={handleDirectDeviceClick('light.lamp_orb_living', true)}
+          {...pointerHandlers}
+        >
+          <InkBox pos={[0, 1.6, 0]} size={[0.2, 3.2, 0.2]} color="#5c493b" />
+          <mesh position={[0, 3.5, 0]}>
+            <sphereGeometry args={[0.62, 16, 16]} />
+            <meshStandardMaterial
+              color="#fff6e0"
+              emissive={orbLivingOn ? '#ffc65c' : '#000000'}
+              emissiveIntensity={orbLivingOn ? 1.2 : 0}
+            />
+          </mesh>
+        </group>
+
+        {/* Editable Windows, Doors, Walls, Counters, Balcony Pillars/Bench & Backyard Furniture */}
+        <FloorEditableItems floor={2} floorWorldYRef={l2WorldYRef} />
+
+        {/* ================= 30' × 25' BACKYARD: POLYGONAL VORONOI FLAGSTONES, LAWN, GRAVEL & FENCES ================= */}
+        <group>
+          {/* Backyard Base Garden Plate */}
+          <InkBox pos={[0, -0.26, -35.5]} size={[30.4, 0.46, 25.4]} color="#d8cbb5" receiveShadow />
+
+          {/* 1. Single Seamless Lush Green Turf Lawn Mesh (underneath curved patio apron — zero seam lines!) */}
+          <mesh
+            position={[0, 0.0, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            geometry={siteGeos.lawnSlab}
+            receiveShadow
+          >
+            <meshStandardMaterial color="#6ca352" roughness={0.93} />
+            <Edges threshold={18} color={INK} />
+          </mesh>
+
+          {/* 2. Dark Grey River-Rock Gravel Zone along West Fence */}
+          <InkBox pos={[10.6, 0.02, -39.0]} size={[8.2, 0.08, 17.6]} color="#6d757c" receiveShadow />
+          <InkBox pos={[6.48, 0.07, -41.2]} size={[0.1, 0.1, 13.0]} color="#495057" />
+
+          {/* 3. Irregular Multi-Sided Voronoi Polygonal Flagstone Patio (curved border + jigsaw stone polygons!) */}
+          <mesh
+            position={[0, 0.025, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            geometry={siteGeos.patioMortarBed}
+            receiveShadow
+          >
+            <meshStandardMaterial color="#d8d0c0" roughness={0.93} />
+            <Edges threshold={18} color="#7c7366" />
+          </mesh>
+          {siteGeos.patioVoronoiStones.map((cell, idx) => (
+            <mesh
+              key={`ps-${idx}`}
+              position={[0, 0.05, 0]}
+              rotation={[-Math.PI / 2, 0, 0]}
+              geometry={cell.geometry}
+              receiveShadow
+            >
+              <meshStandardMaterial color={cell.color} roughness={0.89} />
+              <Edges threshold={15} color="#3b322a" />
+            </mesh>
+          ))}
+
+          {/* Concrete Sliding-Door Patio Steps up to the raised split-level threshold + Doormat + Potted Bush + Hose Reel */}
+          <InkBox pos={[6.8, SPLIT_RISE / 2, -23.4]} size={[5.2, SPLIT_RISE, 1.0]} color="#b4babd" />
+          <InkBox pos={[6.8, (SPLIT_RISE * 2) / 6, -24.3]} size={[5.4, (SPLIT_RISE * 2) / 3, 0.85]} color="#aab0b3" />
+          <InkBox pos={[6.8, SPLIT_RISE / 6, -25.1]} size={[5.6, SPLIT_RISE / 3, 0.8]} color="#a3a9ac" />
+          <InkBox pos={[6.8, SPLIT_RISE + 0.03, -23.4]} size={[3.2, 0.06, 0.8]} color="#b58354" />
+          <mesh position={[3.45, 0.55, -23.55]} castShadow>
+            <cylinderGeometry args={[0.52, 0.38, 1.0, 12]} />
+            <meshStandardMaterial color="#6b4b37" roughness={0.9} />
+            <Edges threshold={22} color={INK} />
+          </mesh>
+          <mesh position={[3.45, 1.7, -23.55]} castShadow>
+            <dodecahedronGeometry args={[0.95, 1]} />
+            <meshStandardMaterial color="#588446" roughness={0.9} />
+            <Edges threshold={28} color={INK} />
+          </mesh>
+          <mesh position={[11.1, 3.6, -23.16]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.55, 0.55, 0.38, 14]} />
+            <meshStandardMaterial color="#2a2d32" roughness={0.85} />
+            <Edges threshold={24} color={INK} />
+          </mesh>
+
+          {/* 3 Dark Cylindrical Rear Wall Sconces under Balcony Overhang */}
+          {(!dollhouse || fullWallsInEdit) &&
+            [2.2, -1.8, -7.8].map((sx, idx) => (
+              <InkBox
+                key={idx}
+                pos={[sx, 5.6, -23.1]}
+                size={[0.32, 0.65, 0.28]}
+                color="#332b26"
+                emissive={backyardStringsOn ? '#ffad42' : '#000000'}
+                emissiveIntensity={backyardStringsOn ? 0.5 : 0}
+              />
+            ))}
+
+          {/* Cluster of Ceramic Pots on Grey Gravel Bed beside Rattan Chair */}
+          {[
+            { pos: [8.8, -45.8], r: 0.45, h: 0.85, pot: '#cbd2cc', leaf: '#6d945a' },
+            { pos: [9.9, -46.1], r: 0.42, h: 0.8, pot: '#d5d9d2', leaf: '#7ca368' },
+            { pos: [8.2, -44.9], r: 0.36, h: 0.68, pot: '#567357', leaf: '#82aa6c' },
+          ].map((p, idx) => (
+            <group key={idx} position={[p.pos[0], 0.05, p.pos[1]]}>
+              <mesh position={[0, p.h / 2, 0]} castShadow>
+                <cylinderGeometry args={[p.r, p.r * 0.75, p.h, 12]} />
+                <meshStandardMaterial color={p.pot} roughness={0.85} />
+                <Edges threshold={22} color={INK} />
+              </mesh>
+              <mesh position={[0, p.h + 0.32, 0]} castShadow>
+                <dodecahedronGeometry args={[p.r * 0.95, 1]} />
+                <meshStandardMaterial color={p.leaf} roughness={0.9} />
+              </mesh>
+            </group>
+          ))}
+
+          {/* Camera-Aware Backyard Perimeter Walls, Jasmine Fence & Backdrop Trees */}
+          <BackyardCutawayPerimeter dollhouse={dollhouse} editMode={editMode} />
+        </group>
+
+        {/* Low-Pitched Coastal Slate Front Roof Eave (hidden cleanly in cutaway without waist-high side bars) */}
+        {showFrontFull && (
+          <group position={[0, 7.6, 0]}>
+            <mesh geometry={frontRoofGeo} castShadow receiveShadow>
+              <meshStandardMaterial color="#64707c" roughness={0.86} side={THREE.DoubleSide} />
+              <Edges threshold={12} color={INK} />
+            </mesh>
+            <InkBox pos={[0, 0.05, 23.72]} size={[25.6, 0.36, 0.25]} color="#eef3f7" />
+          </group>
+        )}
+      </group>
+
+      {/* ================= LEVEL 3: SET-BACK UPPER FLOOR & OVERHANGING BALCONY ================= */}
+      <group
+        ref={l3GroupRef}
+        position={[0, 16, 0]}
+        visible={!(editMode && editFloor !== null && editFloor < 3)}
+      >
+        {/* Level 3 Subfloor Slab — framed cleanly around the [-1.72..+1.72] × [-19.5..-10.6] stairwell opening! */}
+        <InkBox pos={[-6.91, -0.25, -11.5]} size={[10.38, 0.5, 23.2]} color="#efe2ca" />
+        <InkBox pos={[6.91, -0.25, -11.5]} size={[10.38, 0.5, 23.2]} color="#efe2ca" />
+        <InkBox pos={[0, -0.25, -5.25]} size={[3.44, 0.5, 10.7]} color="#efe2ca" />
+        <InkBox pos={[0, -0.25, -21.3]} size={[3.44, 0.5, 3.6]} color="#efe2ca" />
+
+        {/* Level 3 Finished Room & Hallway Floor Pads (carved around the open stairwell shaft) */}
+        {/* Bedroom (rectangular main floor + rear-East closet pocket) */}
+        <InkBox pos={[-6.75, 0.05, -9.95]} size={[9.7, 0.08, 19.1]} color={ROOM_FLOOR_COLORS.bedroom} />
+        <InkBox pos={[-8.2, 0.05, -21.05]} size={[6.8, 0.08, 3.1]} color={ROOM_FLOOR_COLORS.bedroom} />
+        {/* Top-of-stairs landing (dark walnut wood + oak top-step bullnose nosing) */}
+        <InkBox pos={[0, 0.05, -21.05]} size={[9.6, 0.08, 3.1]} color="#b0845b" />
+        <InkBox pos={[0, 0.06, -19.58]} size={[3.44, 0.1, 0.24]} color="#d69c63" />
+        {/* Upstairs Bathroom tile floor */}
+        <InkBox pos={[8.2, 0.05, -18.1]} size={[6.8, 0.08, 9.0]} color={ROOM_FLOOR_COLORS.upstairs_bath} />
+        {/* Sam's Office L-shaped walnut floor (narrow hall + closet bay + full-width front expansion) */}
+        <InkBox pos={[3.35, 0.05, -15.05]} size={[2.9, 0.08, 8.9]} color="#c99667" />
+        <InkBox pos={[8.2, 0.05, -12.1]} size={[6.8, 0.08, 3.0]} color="#c99667" />
+        <InkBox pos={[4.85, 0.05, -5.5]} size={[13.5, 0.08, 10.2]} color={ROOM_FLOOR_COLORS.sam_s_office} />
+        {/* Signature dark-green rear landing interior accent wall panels flanking the balcony glass door */}
+        <InkBox pos={[3.2, 1.0, -22.54]} size={[3.1, 2.0, 0.06]} color="#2f4f3e" />
+        <InkBox pos={[-3.05, 1.0, -22.54]} size={[3.4, 2.0, 0.06]} color="#2f4f3e" />
+
+        <DynamicCutawayWall
+          floor={3}
+          x={0}
+          z={-0.2}
+          width={24.0}
+          depth={0.45}
+          minH={4.9}
+          normal={[0, 1]}
+        />
+        <DynamicCutawayWall floor={3} x={0} z={-22.8} width={24.0} depth={0.45} normal={[0, -1]} />
+        <DynamicCutawayWall
+          floor={3}
+          x={-11.8}
+          z={-11.5}
+          width={0.45}
+          depth={23.0}
+          alongZ
+          normal={[-1, 0]}
+        />
+        <DynamicCutawayWall
+          floor={3}
+          x={11.8}
+          z={-11.5}
+          width={0.45}
+          depth={23.0}
+          alongZ
+          normal={[1, 0]}
+        />
+
+        {/* 3D Smart Lamp Meshes on Level 3 (Tap to toggle, press & hold for brightness menu!) */}
+        {/* Bedroom Lamp (Innr AE 262) — tall cream linen drum-shade table lamp in far-right corner from bed POV */}
+        <group
+          position={[roundBedPos[0], 1.9, roundBedPos[2]]}
+          onPointerDown={handleDirectLightPointerDown('light.lamp_round_bedroom')}
+          onClick={handleDirectDeviceClick('light.lamp_round_bedroom', true)}
+          {...pointerHandlers}
+        >
+          <mesh position={[0, 0.28, 0]} castShadow>
+            <cylinderGeometry args={[0.16, 0.24, 0.56, 14]} />
+            <meshStandardMaterial color="#e8dfd0" roughness={0.75} />
+            <Edges threshold={20} color={INK} />
+          </mesh>
+          <mesh position={[0, 0.98, 0]} castShadow>
+            <cylinderGeometry args={[0.52, 0.56, 1.05, 18]} />
+            <meshStandardMaterial
+              color={roundBedOn ? '#fff3d6' : '#f4eee2'}
+              emissive={roundBedOn ? '#ffc45e' : '#000000'}
+              emissiveIntensity={roundBedOn ? 1.25 : 0}
+              roughness={0.85}
+            />
+            <Edges threshold={22} color={INK} />
+          </mesh>
+        </group>
+
+        {/* Bedroom Dresser Dome Lamp (light.lamp_woven) resting on the walnut dresser behind the slatted wardrobe */}
+        <group
+          position={[wovenBedPos[0], 2.8, wovenBedPos[2]]}
+          onPointerDown={handleDirectLightPointerDown('light.lamp_woven')}
+          onClick={handleDirectDeviceClick('light.lamp_woven', true)}
+          {...pointerHandlers}
+        >
+          <mesh position={[0, 0.2, 0]} castShadow>
+            <cylinderGeometry args={[0.12, 0.18, 0.4, 12]} />
+            <meshStandardMaterial color="#efe8dc" roughness={0.8} />
+          </mesh>
+          <mesh position={[0, 0.48, 0]} castShadow>
+            <sphereGeometry args={[0.38, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
+            <meshStandardMaterial
+              color="#fff6e3"
+              emissive={wovenBedOn ? '#ffb84d' : '#000000'}
+              emissiveIntensity={wovenBedOn ? 1.15 : 0}
+            />
+          </mesh>
+        </group>
+
+        {/* Bedroom Architectural Details (3-Blade Walnut Ceiling Fan, Botanical Prints, Tower Fan, Leaning Mirror) */}
+        {/* Sculpted 3-blade walnut ceiling fan over bed */}
+        <group position={[-6.7, 7.05, -7.8]}>
+          <mesh position={[0, 0.22, 0]}>
+            <cylinderGeometry args={[0.1, 0.1, 0.45, 10]} />
+            <meshStandardMaterial color="#5c3921" roughness={0.7} />
+          </mesh>
+          <mesh position={[0, -0.08, 0]}>
+            <sphereGeometry args={[0.34, 14, 12]} />
+            <meshStandardMaterial color="#f5f0e6" roughness={0.5} />
+          </mesh>
+          {[0, 120, 240].map((deg) => (
+            <group key={deg} rotation={[0, (deg * Math.PI) / 180, 0]}>
+              <InkBox pos={[1.35, 0.02, 0]} size={[2.3, 0.07, 0.36]} color="#6b4125" />
+            </group>
+          ))}
+        </group>
+
+        {/* Bedroom Motorized Yoolax Roller Shade inside Front View Window (Tap = toggle, hold = settings) */}
+        <BedroomRollerShade3D
+          onPointerDown={handleDirectLightPointerDown(BEDROOM_BLINDS_ID)}
+          onClick={handleDirectDeviceClick(BEDROOM_BLINDS_ID, true)}
+          pointerHandlers={pointerHandlers}
+        />
+
+        {/* 3 framed botanical art prints on East wall near window */}
+        <InkBox pos={[-11.54, 4.3, -3.1]} size={[0.08, 1.35, 2.0]} color="#f5f0e4" />
+        <InkBox pos={[-11.54, 5.45, -2.55]} size={[0.08, 0.85, 0.85]} color="#35495e" />
+        <InkBox pos={[-11.54, 5.45, -3.6]} size={[0.08, 0.85, 0.72]} color="#35495e" />
+
+        {/* Sleek charcoal tower fan beside the far-right corner lamp table */}
+        <group position={[-3.85, 0, -1.25]}>
+          <mesh position={[0, 0.12, 0]} castShadow>
+            <cylinderGeometry args={[0.48, 0.52, 0.24, 16]} />
+            <meshStandardMaterial color="#3c4047" roughness={0.65} />
+          </mesh>
+          <mesh position={[0, 1.65, 0]} castShadow>
+            <cylinderGeometry args={[0.28, 0.32, 2.9, 14]} />
+            <meshStandardMaterial color="#676d75" roughness={0.55} />
+            <Edges threshold={22} color={INK} />
+          </mesh>
+        </group>
+
+        {/* Rear dressing alcove: full-length leaning mirror & slatted oak hamper beside sliding closet */}
+        <group position={[-5.35, 0, -21.4]} rotation={[0, -0.45, 0]}>
+          <InkBox pos={[0, 2.75, 0]} size={[1.65, 5.4, 0.14]} color="#cfe4ef" />
+        </group>
+        <InkBox pos={[-6.85, 1.0, -20.5]} size={[1.7, 1.9, 1.25]} color="#d4aa75" />
+        <group
+          position={[mushroomOfficePos[0], mushroomOfficePos[1] - 1.5, mushroomOfficePos[2]]}
+          onPointerDown={handleDirectLightPointerDown('light.lamp_mushroom_office')}
+          onClick={handleDirectDeviceClick('light.lamp_mushroom_office', true)}
+          {...pointerHandlers}
+        >
+          <mesh position={[0, 0.35, 0]}>
+            <cylinderGeometry args={[0.16, 0.24, 0.7, 12]} />
+            <meshStandardMaterial color="#fff3dc" />
+          </mesh>
+          <mesh position={[0, 0.75, 0]}>
+            <sphereGeometry args={[0.52, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
+            <meshStandardMaterial
+              color={mushroomOfficeOn ? '#ffb347' : '#ebd9be'}
+              emissive={mushroomOfficeOn ? '#ff9419' : '#000000'}
+              emissiveIntensity={mushroomOfficeOn ? 1.3 : 0}
+            />
+          </mesh>
+        </group>
+        <mesh
+          position={[orbOfficePos[0], orbOfficePos[1] - 0.8, orbOfficePos[2]]}
+          onPointerDown={handleDirectLightPointerDown('light.lamp_orb_office')}
+          onClick={handleDirectDeviceClick('light.lamp_orb_office', true)}
+          {...pointerHandlers}
+        >
+          <sphereGeometry args={[0.56, 16, 16]} />
+          <meshStandardMaterial
+            color="#fff7e4"
+            emissive={orbOfficeOn ? '#ffca63' : '#000000'}
+            emissiveIntensity={orbOfficeOn ? 1.2 : 0}
+          />
+        </mesh>
+        <mesh
+          position={[donutOfficePos[0], donutOfficePos[1] - 1.0, donutOfficePos[2]]}
+          rotation={[0, Math.PI / 2, 0]}
+          onPointerDown={handleDirectLightPointerDown('light.lamp_donut_office')}
+          onClick={handleDirectDeviceClick('light.lamp_donut_office', true)}
+          {...pointerHandlers}
+        >
+          <torusGeometry args={[0.38, 0.16, 12, 20]} />
+          <meshStandardMaterial
+            color={donutOfficeOn ? '#ff8c2b' : '#d6a47c'}
+            emissive={donutOfficeOn ? '#ff7b00' : '#000000'}
+            emissiveIntensity={donutOfficeOn ? 1.2 : 0}
+          />
+        </mesh>
+
+        <FloorEditableItems floor={3} floorWorldYRef={l3WorldYRef} />
+
+        {/* Level 3 Upper Balcony / Deck with White Under-Soffit & Cedar Header Beam */}
+        <group>
+          <InkBox pos={[1.8, -0.15, -26.1]} size={[20.4, 0.34, 6.4]} color="#b8784e" />
+          <InkBox pos={[1.8, -0.36, -26.1]} size={[20.2, 0.1, 6.3]} color="#f5f6f7" />
+          <InkBox pos={[1.8, -0.58, -28.8]} size={[20.6, 0.38, 0.72]} color="#8b5d3e" />
+          <InkBox pos={[1.8, 1.5, -29.2]} size={[20.4, 2.8, 0.16]} color="#2c3035" opacity={0.88} />
+          <InkBox pos={[11.9, 1.5, -26.1]} size={[0.16, 2.8, 6.4]} color="#2c3035" opacity={0.88} />
+        </group>
+
+        {showFrontFull && (
+          <InkBox pos={[0, 7.8, -11.5]} size={[24.8, 0.55, 23.8]} color="#eef3f7" />
+        )}
+      </group>
+    </group>
+  );
+};
