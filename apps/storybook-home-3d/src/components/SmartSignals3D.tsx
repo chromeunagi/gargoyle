@@ -986,14 +986,19 @@ const DeviceSignalNode: React.FC<{
       case 'floor1':
         return device.floor === 1;
       case 'floor2':
-        return device.floor === 2 && !isFrontExteriorDevice;
+        return (
+          device.floor === 2 &&
+          (!isFrontExteriorDevice || device.id === 'lock.entry_way_encode_plus')
+        );
       case 'floor3':
         return device.floor === 3;
       case 'all':
       default:
-        // On narrow phone screens, keep the Whole House overview free of 16 overlapping pins;
+        // On narrow phone screens, keep the Whole House overview free of 16 overlapping pins
+        // (while keeping the Front Lock bubble visible on all screen sizes);
         // zooming into any floor/area (or toggling Expand Labels) reveals that zone's pins!
         // Keep Bedroom Blinds scoped to Level 3 only (never cluttering Whole House All view).
+        if (device.id === 'lock.entry_way_encode_plus') return true;
         return device.id !== BEDROOM_BLINDS_ID && size.width >= 768;
     }
   })();
