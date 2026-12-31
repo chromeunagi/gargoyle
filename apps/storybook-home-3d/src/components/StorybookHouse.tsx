@@ -1386,7 +1386,14 @@ export const StorybookHouse: React.FC<{
         <InkBox pos={[1.75, 0.14, 10.5]} size={[20.5, 0.28, 25.0]} color="#dfd8cb" />
         <InkBox pos={[-8.25, 3.9, 10.5]} size={[0.55, 7.4, 25.0]} color="#ccd7e0" />
         <InkBox pos={[11.75, 3.9, 10.5]} size={[0.55, 7.4, 25.0]} color="#ccd7e0" />
-        <InkBox pos={[1.75, 3.9, -1.75]} size={[20.5, 7.4, 0.55]} color="#c4cfd8" />
+        {inspoToggles.garageInteriorStair ? (
+          <>
+            <InkBox pos={[-0.025, 3.9, -1.75]} size={[16.95, 7.4, 0.55]} color="#c4cfd8" />
+            <InkBox pos={[10.225, 3.85, -1.86]} size={[3.55, 7.3, 0.32]} color="#c4cfd8" />
+          </>
+        ) : (
+          <InkBox pos={[1.75, 3.9, -1.75]} size={[20.5, 7.4, 0.55]} color="#c4cfd8" />
+        )}
         {/* Soft Blue-Grey Stucco Garage Front Piers, Header Lintel & Right Corner Plinth Block */}
         <InkBox pos={[-7.2, 3.9, 22.75]} size={[2.2, 7.4, 0.55]} color="#c3d0da" />
         <InkBox pos={[10.7, 3.9, 22.75]} size={[2.2, 7.4, 0.55]} color="#c3d0da" />
@@ -1466,49 +1473,53 @@ export const StorybookHouse: React.FC<{
           <InkBox pos={[1.6, 1.85, 0.1]} size={[1.5, 0.6, 1.1]} color="#d9824c" />
         </group>
 
-        {/* ---- INSPO / FUTURE: DRY INTERIOR GARAGE-TO-FOYER STAIRCASE + RIVIAN NACS WALL CHARGER ---- */}
+        {/* ---- INSPO / FUTURE: DRY INTERIOR LAUNDRY/MUDROOM-TO-GARAGE STAIRCASE + RIVIAN NACS CHARGER ---- */}
         {inspoToggles.garageInteriorStair && (
           <group>
-            {/* 12 Closed-Riser Warm Oak Steps climbing South from Z=19.2 (below J-track!) to Z=9.8 on Level 2 */}
-            {Array.from({ length: 12 }).map((_, i) => {
-              const zStart = 19.1;
-              const zEnd = 9.8;
-              const treadD = (zStart - zEnd) / 12;
-              const riserH = (8.0 - 0.28) / 13;
-              const topY = 0.28 + (i + 1) * riserH;
-              const zCenter = zStart - (i + 0.5) * treadD;
+            {/* 13 Closed-Riser Warm Oak Steps descending North along West Garage wall from Laundry (Z=-4.2, Y=9.75) to Garage Floor (Z=+6.55, Y=0.28) */}
+            {Array.from({ length: 13 }).map((_, i) => {
+              const zStart = -4.2;
+              const zEnd = 6.55;
+              const treadD = (zEnd - zStart) / 13;
+              const topStart = 8.0 + SPLIT_RISE;
+              const riserH = (topStart - 0.28) / 14;
+              const topY = topStart - (i + 1) * riserH;
+              const zCenter = zStart + (i + 0.5) * treadD;
+              const baseBottom = i < 3 ? 7.52 : 0.28;
+              const baseH = Math.max(0.12, topY - baseBottom);
               return (
                 <group key={`gar-stair-${i}`}>
                   <InkBox
-                    pos={[-6.55, 0.28 + ((i + 1) * riserH) / 2, zCenter]}
-                    size={[2.9, (i + 1) * riserH, treadD]}
+                    pos={[10.05, baseBottom + baseH / 2, zCenter]}
+                    size={[2.96, baseH, treadD]}
                     color="#efe4cf"
                   />
                   <InkBox
-                    pos={[-6.55, topY - 0.04, zCenter + 0.03]}
-                    size={[2.96, 0.09, treadD + 0.08]}
+                    pos={[10.05, topY - 0.04, zCenter + 0.03]}
+                    size={[3.02, 0.09, treadD + 0.08]}
                     color="#b87642"
                   />
                 </group>
               );
             })}
-            {/* Fire-rated stair enclosure cheek wall & matte-black steel handrail inside garage */}
-            <InkBox pos={[-4.98, 2.4, 12.1]} size={[0.24, 4.3, 4.8]} color="#f5f7f9" />
+            {/* Fire-rated garage stair cheek half-wall & matte-black steel handrail along inner (+8.48) stair edge */}
+            <InkBox pos={[8.48, 2.08, 1.1]} size={[0.24, 3.6, 5.1]} color="#f5f7f9" />
             <InkBox
-              pos={[-5.12, 4.65, 14.45]}
-              size={[0.11, 0.12, 11.4]}
-              rotation={[-0.64, 0, 0]}
+              pos={[8.58, 5.25, 2.55]}
+              size={[0.11, 0.12, 8.7]}
+              rotation={[0.56, 0, 0]}
               color="#26292e"
             />
-            {/* Warm glowing stairwell wall sconce */}
+            <InkBox pos={[8.58, 2.05, 6.32]} size={[0.12, 1.85, 0.12]} color="#26292e" />
+            {/* Warm glowing stairwell wall sconce on West garage wall */}
             <InkBox
-              pos={[-7.88, 5.4, 14.2]}
+              pos={[11.38, 5.5, 2.2]}
               size={[0.16, 0.52, 0.3]}
               color="#fff3d1"
               emissive="#ffad42"
               emissiveIntensity={0.85}
             />
-            {/* Hardwired Rivian / NACS Wall Charger on West Garage Pier */}
+            {/* Hardwired Rivian / NACS Wall Charger on West Garage Front Pier */}
             <group position={[11.36, 3.85, 18.4]}>
               <InkBox pos={[0, 0, 0]} size={[0.28, 1.45, 0.95]} color="#262b30" />
               <InkBox
@@ -1645,12 +1656,12 @@ export const StorybookHouse: React.FC<{
       {/* ================= LEVEL 2: MAIN FLOOR, EAST SIDE WALKWAY, PERGOLA/STAR & 30'×25' BACKYARD ================= */}
       <group ref={l2GroupRef} position={[0, 8, 0]} visible={!(editMode && editFloor === 1)}>
         {inspoToggles.garageInteriorStair ? (
-          /* Level 2 Subfloor Slab framed cleanly around the [-8.05..-5.05] × [9.8..19.2] Garage Stairwell Opening! */
+          /* Level 2 Subfloor Slab framed cleanly around the [+8.45..+11.65] × [-4.2..+3.65] Laundry-to-Garage Stairwell Opening! */
           <>
-            <InkBox pos={[-10.075, -0.25, 0]} size={[4.05, 0.5, 46.2]} color="#efe2ca" />
-            <InkBox pos={[3.525, -0.25, 0]} size={[17.15, 0.5, 46.2]} color="#efe2ca" />
-            <InkBox pos={[-6.55, -0.25, -6.65]} size={[3.0, 0.5, 32.9]} color="#efe2ca" />
-            <InkBox pos={[-6.55, -0.25, 21.15]} size={[3.0, 0.5, 3.9]} color="#efe2ca" />
+            <InkBox pos={[-1.825, -0.25, 0]} size={[20.55, 0.5, 46.2]} color="#efe2ca" />
+            <InkBox pos={[11.875, -0.25, 0]} size={[0.45, 0.5, 46.2]} color="#efe2ca" />
+            <InkBox pos={[10.05, -0.25, -13.65]} size={[3.2, 0.5, 18.9]} color="#efe2ca" />
+            <InkBox pos={[10.05, -0.25, 13.375]} size={[3.2, 0.5, 19.45]} color="#efe2ca" />
           </>
         ) : (
           <InkBox pos={[0, -0.25, 0]} size={[24.2, 0.5, 46.2]} color="#efe2ca" />
@@ -1659,19 +1670,23 @@ export const StorybookHouse: React.FC<{
         {l2FloorPads.map((r) => {
           const [x0, x1, z0, z1] = r.bounds;
           const padRise = splitRiseAt(2, (x0 + x1) / 2, (z0 + z1) / 2);
-          if (r.id === 'living_room' && inspoToggles.garageInteriorStair) {
+          if (r.id === 'dining_room' && inspoToggles.garageInteriorStair) {
             return (
               <group key={r.id}>
-                <InkBox pos={[-9.825, 0.04, 15.5]} size={[3.55, 0.08, 14.2]} color={ROOM_FLOOR_COLORS.living_room} />
-                <InkBox pos={[3.275, 0.04, 15.5]} size={[16.65, 0.08, 14.2]} color={ROOM_FLOOR_COLORS.living_room} />
-                <InkBox pos={[-6.55, 0.04, 9.1]} size={[3.0, 0.08, 1.4]} color={ROOM_FLOOR_COLORS.living_room} />
-                <InkBox pos={[-6.55, 0.04, 20.9]} size={[3.0, 0.08, 3.4]} color={ROOM_FLOOR_COLORS.living_room} />
-                {/* Oak stairwell bullnose nosing & sleek matte-black foyer guardrail around garage stair shaft */}
-                <InkBox pos={[-6.55, 0.06, 9.75]} size={[3.06, 0.1, 0.22]} color="#b87642" />
-                <InkBox pos={[-4.98, 1.55, 14.5]} size={[0.14, 3.0, 9.5]} color="#26292e" />
-                <InkBox pos={[-4.98, 3.05, 14.5]} size={[0.2, 0.12, 9.6]} color="#b87642" />
-                <InkBox pos={[-6.55, 1.55, 19.22]} size={[3.18, 3.0, 0.14]} color="#26292e" />
-                <InkBox pos={[-6.55, 3.05, 19.22]} size={[3.24, 0.12, 0.2]} color="#b87642" />
+                <InkBox pos={[4.025, 0.04, 2.6]} size={[8.85, 0.08, 11.2]} color={ROOM_FLOOR_COLORS.dining_room} />
+                <InkBox pos={[10.025, 0.04, 5.925]} size={[3.15, 0.08, 4.55]} color={ROOM_FLOOR_COLORS.dining_room} />
+              </group>
+            );
+          }
+          if (r.id === 'laundry' && inspoToggles.garageInteriorStair) {
+            return (
+              <group key={r.id}>
+                <InkBox pos={[6.025, padRise + 0.04, -5.25]} size={[4.85, 0.08, 4.1]} color={ROOM_FLOOR_COLORS.laundry} />
+                <InkBox pos={[10.025, padRise + 0.04, -5.75]} size={[3.15, 0.08, 3.1]} color={ROOM_FLOOR_COLORS.laundry} />
+                {/* Warm oak top-step bullnose nosing & sleek mudroom guardrail inside Laundry Room */}
+                <InkBox pos={[10.015, padRise + 0.06, -4.18]} size={[3.13, 0.1, 0.22]} color="#b87642" />
+                <InkBox pos={[8.45, padRise + 1.55, -3.72]} size={[0.16, 3.0, 1.08]} color="#26292e" />
+                <InkBox pos={[8.45, padRise + 3.05, -3.72]} size={[0.22, 0.12, 1.14]} color="#b87642" />
               </group>
             );
           }
@@ -1689,10 +1704,10 @@ export const StorybookHouse: React.FC<{
         {inspoToggles.openPeninsulaKitchen && (
           <group>
             {(showFrontFull || fullWallsInEdit) && (
-              <InkBox pos={[-1.1, 7.28, 2.55]} size={[0.62, 0.56, 11.4]} color="#8d5732" />
+              <InkBox pos={[-1.25, 7.28, 2.55]} size={[0.62, 0.56, 11.4]} color="#8d5732" />
             )}
             {[-0.2, 2.3, 4.8].map((pz, idx) => (
-              <group key={`pen-pend-${idx}`} position={[-1.1, 5.45, pz]}>
+              <group key={`pen-pend-${idx}`} position={[-1.25, 5.45, pz]}>
                 <Line
                   points={[
                     [0, 0.18, 0],
@@ -1726,12 +1741,27 @@ export const StorybookHouse: React.FC<{
           const riser = SPLIT_RISE / SPLIT_STEP_COUNT;
           return (
             <group>
-              {/* Raised platform: the whole rear section, starting right behind the partition wall */}
-              <InkBox
-                pos={[0, SPLIT_RISE / 2, (SPLIT_FRONT_Z + SPLIT_REAR_Z) / 2]}
-                size={[23.6, SPLIT_RISE, SPLIT_FRONT_Z - SPLIT_REAR_Z]}
-                color={slabColor}
-              />
+              {/* Raised platform: the whole rear section, notched cleanly at X=[+8.45..+11.8], Z=[-4.2..-3.29] when Laundry-to-Garage Stair is active */}
+              {inspoToggles.garageInteriorStair ? (
+                <>
+                  <InkBox
+                    pos={[-1.675, SPLIT_RISE / 2, (SPLIT_FRONT_Z + SPLIT_REAR_Z) / 2]}
+                    size={[20.25, SPLIT_RISE, SPLIT_FRONT_Z - SPLIT_REAR_Z]}
+                    color={slabColor}
+                  />
+                  <InkBox
+                    pos={[10.125, SPLIT_RISE / 2, (-4.2 + SPLIT_REAR_Z) / 2]}
+                    size={[3.35, SPLIT_RISE, -4.2 - SPLIT_REAR_Z]}
+                    color={slabColor}
+                  />
+                </>
+              ) : (
+                <InkBox
+                  pos={[0, SPLIT_RISE / 2, (SPLIT_FRONT_Z + SPLIT_REAR_Z) / 2]}
+                  size={[23.6, SPLIT_RISE, SPLIT_FRONT_Z - SPLIT_REAR_Z]}
+                  color={slabColor}
+                />
+              )}
               {/* Raised oak threshold through the opening (top of the last riser) */}
               <InkBox
                 pos={[(nx0 + nx1) / 2, SPLIT_RISE / 2, (stepEnd + SPLIT_FRONT_Z) / 2]}
@@ -2131,29 +2161,31 @@ export const StorybookHouse: React.FC<{
         <InkBox pos={[0, -0.25, -5.25]} size={[3.44, 0.5, 10.7]} color="#efe2ca" />
         <InkBox pos={[0, -0.25, -21.3]} size={[3.44, 0.5, 3.6]} color="#efe2ca" />
         {inspoToggles.steppedL3AndRoofDeck && (
-          /* Stepped +278 sq ft Level 3 Forward Subfloor Slab (Z = +0.1 .. +11.4, maxing Brisbane 0.72 FAR!) */
-          <InkBox pos={[0, -0.25, 5.75]} size={[24.2, 0.5, 11.3]} color="#efe2ca" />
+          /* Stepped +293 sq ft Level 3 Forward Subfloor Slab (Z = +0.1 .. +12.2, maxing Brisbane 0.72 FAR!) */
+          <InkBox pos={[0, -0.25, 6.15]} size={[24.2, 0.5, 12.1]} color="#efe2ca" />
         )}
 
         {/* Level 3 Finished Room & Hallway Floor Pads (carved around the open stairwell shaft) */}
         {inspoToggles.steppedL3AndRoofDeck ? (
           <>
             {/* Kid Bedroom #1 (Rear-East: main floor + rear sliding closet pocket) */}
-            <InkBox pos={[-6.75, 0.05, -13.95]} size={[9.7, 0.08, 11.1]} color="#d9b384" />
+            <InkBox pos={[-6.75, 0.05, -14.15]} size={[9.7, 0.08, 10.7]} color="#d9b384" />
             <InkBox pos={[-8.2, 0.05, -21.05]} size={[6.8, 0.08, 3.1]} color="#d9b384" />
-            {/* Kid Bedroom #2 (Front-East: bright Bay-view kids suite) */}
-            <InkBox pos={[-6.9, 0.05, 1.4]} size={[9.4, 0.08, 19.6]} color="#e3c193" />
-            {/* Top-of-stairs landing, stair hall, WashTower alcove & direct Walk-Out Gallery Hall to Roof Terrace */}
+            {/* Kid Bedroom #2 / Nursery (Mid-East) */}
+            <InkBox pos={[-6.9, 0.05, -3.65]} size={[9.4, 0.08, 10.3]} color="#dfbe8f" />
+            {/* Sam's Top-Floor SF Bay-View Sky Office (Front-East corner overlooking Roof Terrace) */}
+            <InkBox pos={[-6.9, 0.05, 6.65]} size={[9.4, 0.08, 10.3]} color="#d6a874" />
+            {/* Top-of-stairs landing, stair hall & central Walk-Out Gallery Hall to Roof Terrace */}
             <InkBox pos={[0, 0.05, -21.05]} size={[9.6, 0.08, 3.1]} color="#b0845b" />
             <InkBox pos={[0, 0.06, -19.58]} size={[3.44, 0.1, 0.24]} color="#d69c63" />
             <InkBox pos={[3.35, 0.05, -15.05]} size={[2.9, 0.08, 8.9]} color="#b0845b" />
-            <InkBox pos={[1.3, 0.05, -8.7]} size={[7.0, 0.08, 3.8]} color="#b0845b" />
-            <InkBox pos={[-0.6, 0.05, 2.2]} size={[3.2, 0.08, 18.0]} color="#b0845b" />
-            {/* Kids' Hall Bathroom (Rear-West) + New Primary En-Suite Bathroom (Mid-West back-to-back wet stack!) */}
+            <InkBox pos={[1.3, 0.05, -8.9]} size={[7.0, 0.08, 3.4]} color="#b0845b" />
+            <InkBox pos={[-0.6, 0.05, 2.3]} size={[3.2, 0.08, 19.0]} color="#b0845b" />
+            {/* Kids' Hall Bathroom (Rear-West) + Private Master-Only En-Suite Bathroom (Mid-West back-to-back wet stack!) */}
             <InkBox pos={[8.2, 0.05, -18.1]} size={[6.8, 0.08, 9.0]} color={ROOM_FLOOR_COLORS.upstairs_bath} />
-            <InkBox pos={[8.2, 0.05, -10.2]} size={[6.8, 0.08, 6.8]} color="#cfe0dc" />
-            {/* Front-West Bay-View Primary Suite (signature rich walnut floor) */}
-            <InkBox pos={[6.3, 0.05, 2.2]} size={[10.6, 0.08, 18.0]} color={ROOM_FLOOR_COLORS.bedroom} />
+            <InkBox pos={[8.2, 0.05, -10.4]} size={[6.8, 0.08, 6.4]} color="#cfe0dc" />
+            {/* Front-West Bay-View Master Suite (signature rich walnut floor) */}
+            <InkBox pos={[6.3, 0.05, 2.3]} size={[10.6, 0.08, 19.0]} color={ROOM_FLOOR_COLORS.bedroom} />
           </>
         ) : (
           <>
@@ -2188,26 +2220,26 @@ export const StorybookHouse: React.FC<{
         <DynamicCutawayWall
           floor={3}
           x={-11.8}
-          z={inspoToggles.steppedL3AndRoofDeck ? -5.7 : -11.5}
+          z={inspoToggles.steppedL3AndRoofDeck ? -5.4 : -11.5}
           width={0.45}
-          depth={inspoToggles.steppedL3AndRoofDeck ? 34.4 : 23.0}
+          depth={inspoToggles.steppedL3AndRoofDeck ? 35.2 : 23.0}
           alongZ
           normal={[-1, 0]}
         />
         <DynamicCutawayWall
           floor={3}
           x={11.8}
-          z={inspoToggles.steppedL3AndRoofDeck ? -5.7 : -11.5}
+          z={inspoToggles.steppedL3AndRoofDeck ? -5.4 : -11.5}
           width={0.45}
-          depth={inspoToggles.steppedL3AndRoofDeck ? 34.4 : 23.0}
+          depth={inspoToggles.steppedL3AndRoofDeck ? 35.2 : 23.0}
           alongZ
           normal={[1, 0]}
         />
 
         {/* 3D Smart Lamp Meshes on Level 3 (Tap to toggle, press & hold for brightness menu!) */}
-        {/* Bedroom Lamp (Innr AE 262) — tall cream linen drum-shade table lamp in far-right corner from bed POV */}
+        {/* Bedroom Lamp (Innr AE 262) — tall cream linen drum-shade table lamp */}
         <group
-          position={[roundBedPos[0], 1.9, roundBedPos[2]]}
+          position={[roundBedPos[0], inspoToggles.steppedL3AndRoofDeck ? 1.45 : 1.9, roundBedPos[2]]}
           onPointerDown={handleDirectLightPointerDown('light.lamp_round_bedroom')}
           onClick={handleDirectDeviceClick('light.lamp_round_bedroom', true)}
           {...pointerHandlers}
@@ -2229,9 +2261,9 @@ export const StorybookHouse: React.FC<{
           </mesh>
         </group>
 
-        {/* Bedroom Dresser Dome Lamp (light.lamp_woven) resting on the walnut dresser behind the slatted wardrobe */}
+        {/* Bedroom Dresser Dome Lamp (light.lamp_woven) */}
         <group
-          position={[wovenBedPos[0], 2.8, wovenBedPos[2]]}
+          position={[wovenBedPos[0], inspoToggles.steppedL3AndRoofDeck ? 1.45 : 2.8, wovenBedPos[2]]}
           onPointerDown={handleDirectLightPointerDown('light.lamp_woven')}
           onClick={handleDirectDeviceClick('light.lamp_woven', true)}
           {...pointerHandlers}
@@ -2254,7 +2286,7 @@ export const StorybookHouse: React.FC<{
         {/* Sculpted 3-blade walnut ceiling fan over bed */}
         <group
           position={
-            inspoToggles.steppedL3AndRoofDeck ? [6.6, 7.05, 2.4] : [-6.7, 7.05, -7.8]
+            inspoToggles.steppedL3AndRoofDeck ? [6.6, 7.05, 2.8] : [-6.7, 7.05, -7.8]
           }
         >
           <mesh position={[0, 0.22, 0]}>
@@ -2272,10 +2304,10 @@ export const StorybookHouse: React.FC<{
           ))}
         </group>
 
-        {/* Bedroom Motorized Yoolax Roller Shade inside Front View Window (Tap = toggle, hold = settings) */}
+        {/* Motorized Yoolax Roller Shade inside Front Bay View Window (Tap = toggle, hold = settings) */}
         <BedroomRollerShade3D
-          pos={inspoToggles.steppedL3AndRoofDeck ? [-6.9, 0, 11.08] : [-6.8, 0, -0.52]}
-          width={inspoToggles.steppedL3AndRoofDeck ? 6.1 : 6.95}
+          pos={inspoToggles.steppedL3AndRoofDeck ? [-6.9, 0, 11.68] : [-6.8, 0, -0.52]}
+          width={inspoToggles.steppedL3AndRoofDeck ? 6.5 : 6.95}
           onPointerDown={handleDirectLightPointerDown(BEDROOM_BLINDS_ID)}
           onClick={handleDirectDeviceClick(BEDROOM_BLINDS_ID, true)}
           pointerHandlers={pointerHandlers}
@@ -2357,15 +2389,15 @@ export const StorybookHouse: React.FC<{
 
         <FloorEditableItems floor={3} floorWorldYRef={l3WorldYRef} />
 
-        {/* ---- INSPO / FUTURE: 24' × 11.8' (283 SQ FT) WALK-OUT NORTH SF BAY-VIEW ROOFTOP TERRACE (Y = 16') ---- */}
+        {/* ---- INSPO / FUTURE: 24' × 11.2' (269 SQ FT) WALK-OUT NORTH SF BAY-VIEW ROOFTOP TERRACE (Y = 16') ---- */}
         {inspoToggles.steppedL3AndRoofDeck && (
           <group>
             {/* Warm Redwood / Ipe Rooftop Plank Decking + White Soffit + Cedar Fascia Beam */}
-            <InkBox pos={[0, -0.14, 17.3]} size={[24.2, 0.28, 11.8]} color="#9e6540" />
-            <InkBox pos={[0, -0.34, 17.3]} size={[24.0, 0.12, 11.7]} color="#f5f7f9" />
+            <InkBox pos={[0, -0.14, 17.6]} size={[24.2, 0.28, 11.2]} color="#9e6540" />
+            <InkBox pos={[0, -0.34, 17.6]} size={[24.0, 0.12, 11.1]} color="#f5f7f9" />
             <InkBox pos={[0, -0.42, 23.12]} size={[24.4, 0.32, 0.46]} color="#7f5539" />
             {Array.from({ length: 8 }).map((_, idx) => {
-              const pz = 12.4 + idx * 1.38;
+              const pz = 12.9 + idx * 1.32;
               return (
                 <Line
                   key={`rt-plank-${idx}`}
@@ -2379,10 +2411,10 @@ export const StorybookHouse: React.FC<{
               );
             })}
 
-            {/* Frameless Sky-Tinted Tempered Glass Wind-Screen Guardrail (3.35' tall — 10.5' under Brisbane 30' cap!) */}
+            {/* Frameless Sky-Tinted Tempered Glass Wind-Screen Guardrail (3.35' tall — 10.7' under Brisbane 30' cap!) */}
             <InkBox pos={[0, 1.66, 23.12]} size={[23.7, 3.15, 0.1]} color="#a7d2db" opacity={0.44} />
-            <InkBox pos={[-11.88, 1.66, 17.35]} size={[0.1, 3.15, 11.55]} color="#a7d2db" opacity={0.42} />
-            <InkBox pos={[11.88, 1.66, 17.35]} size={[0.1, 3.15, 11.55]} color="#a7d2db" opacity={0.42} />
+            <InkBox pos={[-11.88, 1.66, 17.65]} size={[0.1, 3.15, 10.95]} color="#a7d2db" opacity={0.42} />
+            <InkBox pos={[11.88, 1.66, 17.65]} size={[0.1, 3.15, 10.95]} color="#a7d2db" opacity={0.42} />
 
             {/* Matte-Black Architectural Steel Stanchion Posts & Continuous Warm Walnut Drink/Cap Rail */}
             {[-11.88, -7.1, -2.35, 2.35, 7.1, 11.88].map((px, idx) => (
@@ -2393,24 +2425,24 @@ export const StorybookHouse: React.FC<{
                 color="#26292e"
               />
             ))}
-            {[15.2, 19.2].map((pz, idx) => (
+            {[15.6, 19.4].map((pz, idx) => (
               <React.Fragment key={`rt-post-s-${idx}`}>
                 <InkBox pos={[-11.88, 1.68, pz]} size={[0.15, 3.32, 0.15]} color="#26292e" />
                 <InkBox pos={[11.88, 1.68, pz]} size={[0.15, 3.32, 0.15]} color="#26292e" />
               </React.Fragment>
             ))}
             <InkBox pos={[0, 3.32, 23.12]} size={[24.05, 0.14, 0.28]} color="#8b5d3e" />
-            <InkBox pos={[-11.88, 3.32, 17.35]} size={[0.26, 0.14, 11.8]} color="#8b5d3e" />
-            <InkBox pos={[11.88, 3.32, 17.35]} size={[0.26, 0.14, 11.8]} color="#8b5d3e" />
+            <InkBox pos={[-11.88, 3.32, 17.65]} size={[0.26, 0.14, 11.2]} color="#8b5d3e" />
+            <InkBox pos={[11.88, 3.32, 17.65]} size={[0.26, 0.14, 11.2]} color="#8b5d3e" />
 
             {/* Architectural Cedar Rooftop Sun-Pergola over West Firepit Lounge */}
             <group>
-              <InkBox pos={[1.65, 3.85, 19.05]} size={[0.38, 7.7, 0.38]} color="#a9683d" />
-              <InkBox pos={[11.35, 3.85, 19.05]} size={[0.38, 7.7, 0.38]} color="#a9683d" />
-              <InkBox pos={[6.5, 7.62, 19.05]} size={[10.3, 0.44, 0.36]} color="#b57145" />
-              <InkBox pos={[1.65, 7.62, 15.3]} size={[0.34, 0.42, 7.8]} color="#b57145" />
-              <InkBox pos={[11.35, 7.62, 15.3]} size={[0.34, 0.42, 7.8]} color="#b57145" />
-              {[12.3, 13.45, 14.6, 15.75, 16.9, 18.05, 19.15].map((rz, idx) => (
+              <InkBox pos={[1.65, 3.85, 19.2]} size={[0.38, 7.7, 0.38]} color="#a9683d" />
+              <InkBox pos={[11.35, 3.85, 19.2]} size={[0.38, 7.7, 0.38]} color="#a9683d" />
+              <InkBox pos={[6.5, 7.62, 19.2]} size={[10.3, 0.44, 0.36]} color="#b57145" />
+              <InkBox pos={[1.65, 7.62, 15.7]} size={[0.34, 0.42, 7.3]} color="#b57145" />
+              <InkBox pos={[11.35, 7.62, 15.7]} size={[0.34, 0.42, 7.3]} color="#b57145" />
+              {[12.6, 13.7, 14.8, 15.9, 17.0, 18.1, 19.2].map((rz, idx) => (
                 <InkBox
                   key={`rt-raf-${idx}`}
                   pos={[6.5, 7.95, rz]}
@@ -2419,10 +2451,10 @@ export const StorybookHouse: React.FC<{
                 />
               ))}
               {/* Exterior Terrace Warm Sconces Flanking Walk-Out Doors */}
-              {[-2.45, 1.45, 9.1].map((sx, idx) => (
+              {[-2.35, 1.6, 8.85].map((sx, idx) => (
                 <InkBox
                   key={`rt-sconce-${idx}`}
-                  pos={[sx, 5.5, 11.66]}
+                  pos={[sx, 5.5, 12.26]}
                   size={[0.28, 0.58, 0.24]}
                   color="#2c2520"
                   emissive="#ffb347"
@@ -2444,8 +2476,8 @@ export const StorybookHouse: React.FC<{
 
         {showFrontFull && (
           <InkBox
-            pos={[0, 7.8, inspoToggles.steppedL3AndRoofDeck ? -5.5 : -11.5]}
-            size={[24.8, 0.55, inspoToggles.steppedL3AndRoofDeck ? 35.6 : 23.8]}
+            pos={[0, 7.8, inspoToggles.steppedL3AndRoofDeck ? -5.45 : -11.5]}
+            size={[24.8, 0.55, inspoToggles.steppedL3AndRoofDeck ? 35.9 : 23.8]}
             color="#eef3f7"
           />
         )}

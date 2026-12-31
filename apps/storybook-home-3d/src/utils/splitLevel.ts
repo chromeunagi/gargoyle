@@ -42,6 +42,10 @@ const CAPPED_KINDS = new Set([
   'door_sliding',
   'door_glass',
   'opening_arch',
+  'wardrobe_tall',
+  'bookshelf_tall',
+  'pantry_tall',
+  'cabinet_upper',
 ]);
 
 /** Display copy of an item with its height capped if it sits in the raised section */

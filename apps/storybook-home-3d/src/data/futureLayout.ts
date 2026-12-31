@@ -4,13 +4,19 @@ import type { HangingLightStrand, LayoutItem } from './defaultLayout';
 export type InspoPresetId = 'off' | 'phase1' | 'forever' | 'custom';
 
 export interface InspoToggles {
-  /** Stepped +278 sq ft Level 3 (3BR/2BA + Upstairs WashTower) + 283 sq ft Walk-Out Bay-View Roof Deck at Y=16' */
+  /**
+   * Stepped +293 sq ft Level 3 (1,943 sq ft total = 0.72 FAR max!):
+   * - Front-West Master Suite + Private Master-Only En-Suite Full Bath (back-to-back wet stack)
+   * - Front-East Sam's Bay-View Sky Office (panoramic view over roof deck + dual desks)
+   * - 2 East Kids' Bedrooms sharing the existing Rear-West Kids' Hall Bath
+   * - Central Gallery Hall walking out to a 24' × 11.2' (269 sq ft) Y=16' SF Bay-View Roof Terrace
+   */
   steppedL3AndRoofDeck: boolean;
   /** Removes Level 2 x=-0.5 Kitchen box wall -> 9' Waterfall Peninsula + 3 Oak Barstools + West Clerestory */
   openPeninsulaKitchen: boolean;
-  /** Dry indoor 12-step Garage-to-Foyer Staircase (tucked clear of J-tracks) + Garage NACS EV Charger */
+  /** Dry indoor 13-step Laundry/Mudroom-to-Garage Staircase (West wall into rear-right of garage) + NACS EV Charger */
   garageInteriorStair: boolean;
-  /** Split-level rear: WFH Dual-Desk Studio in Guest Rm + 8.2' Multi-Slide Kids' Playroom/Den + Built-In Laundry */
+  /** Split-level rear: Glass-Pocket Kids' Playroom/Den (8.2' patio glass) + Dedicated Grandparents/Guest Suite */
   gardenPlayroomAndWfh: boolean;
 }
 
@@ -36,7 +42,7 @@ export const INSPO_PRESET_TOGGLES: Record<Exclude<InspoPresetId, 'custom'>, Insp
 };
 
 export const L3_DEFAULT_FRONT_Z = -0.2;
-export const L3_EXPANDED_FRONT_Z = 11.4;
+export const L3_EXPANDED_FRONT_Z = 12.0;
 
 export function hasAnyInspoToggle(t?: InspoToggles | null): boolean {
   if (!t) return false;
@@ -56,9 +62,8 @@ export interface FutureLayoutInput {
 }
 
 /**
- * Pure, non-destructive architectural transformer:
- * Takes your live saved house snapshot and synthesizes the selected Future / Inspo 3D layout
- * completely in memory (never touches house-layout.json or localStorage).
+ * Pure, non-destructive architectural transformer (v2):
+ * Synthesizes the selected Future / Inspo 3D layout in memory without ever touching house-layout.json.
  */
 export function buildFutureLayout(
   base: FutureLayoutInput,
@@ -78,6 +83,18 @@ export function buildFutureLayout(
   let hangingStrands = structuredClone(base.hangingStrands);
   const devicePositions = structuredClone(base.devicePositions);
 
+  // When Laundry-to-Garage Staircase is active, the enclosed stairwell headroom chase occupies
+  // the back-West corner of the Dining Room: X = [+8.45 .. +11.6], Z = [-3.1 .. +3.65].
+  const hasLaundryStair = toggles.garageInteriorStair;
+  const diningTableX = toggles.openPeninsulaKitchen
+    ? hasLaundryStair
+      ? 4.75
+      : 7.4
+    : hasLaundryStair
+    ? 4.2
+    : 7.5;
+  const diningTableZ = hasLaundryStair ? 3.8 : 3.0;
+
   // ============================================================================
   // 1. OPEN 9' PENINSULA KITCHEN + WEST DINING CLERESTORY WINDOW (LEVEL 2)
   // ============================================================================
@@ -94,8 +111,8 @@ export function buildFutureLayout(
     ]);
     items = items.filter((it) => !removeKitchenBoxIds.has(it.id));
 
-    // Trim Living/Kitchen front wall to East foyer zone [-11.6 .. -4.8] so Entry Wardrobe stays backed
-    // while opening a wide sightline from the Kitchen Peninsula into the Living Room & front Bay window!
+    // Keep East entry foyer drop-zone wall [-11.6 .. -4.8] intact (preserving full front coat wardrobe & slat divider!)
+    // while opening the Kitchen to the Dining & Living Great Room!
     items = items.map((it) => {
       if (it.id === 'wall-l2-kitchen-front') {
         return {
@@ -122,25 +139,9 @@ export function buildFutureLayout(
       if (it.id === 'divider_cubby-my7j5sdo') {
         return {
           ...it,
-          pos: [-6.2, 0, 9.35],
-          size: [2.8, 2.1, 1.25],
+          pos: [-3.2, 0, 9.4],
+          size: [3.0, 2.2, 1.25],
         };
-      }
-      // Shift dining table slightly West so barstools + walkthrough have generous 3.8' clearance
-      if (it.id === 'dining-table') {
-        return { ...it, pos: [7.6, 0, 3.0], size: [4.0, 2.4, 6.2], rotY: 0 };
-      }
-      if (it.id === 'dining-chair-1') {
-        return { ...it, pos: [5.2, 0, 1.4], rotY: 90 };
-      }
-      if (it.id === 'dining-chair-2') {
-        return { ...it, pos: [5.2, 0, 4.6], rotY: 90 };
-      }
-      if (it.id === 'dining-chair-3') {
-        return { ...it, pos: [10.0, 0, 1.4], rotY: -90 };
-      }
-      if (it.id === 'dining-chair-4') {
-        return { ...it, pos: [10.0, 0, 4.6], rotY: -90 };
       }
       return it;
     });
@@ -152,8 +153,8 @@ export function buildFutureLayout(
         label: "9' Waterfall Walnut Peninsula",
         roomId: 'kitchen',
         floor: 2,
-        pos: [-1.1, 0, 2.3],
-        size: [8.4, 2.88, 2.85],
+        pos: [-1.25, 0, 2.4],
+        size: [8.4, 2.88, 2.8],
         rotY: 90,
         color: '#f6efe0',
         accentColor: '#b87642',
@@ -164,7 +165,7 @@ export function buildFutureLayout(
         label: 'Induction Range Insert',
         roomId: 'kitchen',
         floor: 2,
-        pos: [-1.35, 0.02, 2.3],
+        pos: [-1.5, 0.02, 2.4],
         size: [3.4, 2.89, 2.1],
         rotY: 90,
         color: '#f6efe0',
@@ -176,8 +177,8 @@ export function buildFutureLayout(
         label: 'Oak Counter Stool 1',
         roomId: 'dining_room',
         floor: 2,
-        pos: [0.95, 0, -0.4],
-        size: [1.35, 2.25, 1.35],
+        pos: [0.75, 0, -0.3],
+        size: [1.3, 2.25, 1.3],
         rotY: -90,
         color: '#c98e5b',
         accentColor: '#f5efe2',
@@ -188,8 +189,8 @@ export function buildFutureLayout(
         label: 'Oak Counter Stool 2',
         roomId: 'dining_room',
         floor: 2,
-        pos: [0.95, 0, 2.3],
-        size: [1.35, 2.25, 1.35],
+        pos: [0.75, 0, 2.4],
+        size: [1.3, 2.25, 1.3],
         rotY: -90,
         color: '#c98e5b',
         accentColor: '#f5efe2',
@@ -200,8 +201,8 @@ export function buildFutureLayout(
         label: 'Oak Counter Stool 3',
         roomId: 'dining_room',
         floor: 2,
-        pos: [0.95, 0, 5.0],
-        size: [1.35, 2.25, 1.35],
+        pos: [0.75, 0, 5.1],
+        size: [1.3, 2.25, 1.3],
         rotY: -90,
         color: '#c98e5b',
         accentColor: '#f5efe2',
@@ -212,8 +213,8 @@ export function buildFutureLayout(
         label: 'West Dining Clerestory Transom',
         roomId: 'dining_room',
         floor: 2,
-        pos: [11.8, 5.15, 3.0],
-        size: [6.8, 1.65, 0.56],
+        pos: [11.8, 5.2, hasLaundryStair ? 6.2 : 3.0],
+        size: [hasLaundryStair ? 4.8 : 6.8, 1.6, 0.56],
         rotY: 90,
         color: '#a7d2db',
         accentColor: '#fff7ea',
@@ -221,51 +222,156 @@ export function buildFutureLayout(
     );
   }
 
+  // Position Dining Table & Chairs cleanly for active combination of Peninsula & Laundry Stair chase
+  if (toggles.openPeninsulaKitchen || toggles.garageInteriorStair) {
+    items = items.map((it) => {
+      if (it.id === 'dining-table') {
+        return { ...it, pos: [diningTableX, 0, diningTableZ], size: [3.8, 2.4, 5.8], rotY: 0 };
+      }
+      if (it.id === 'dining-chair-1') {
+        return { ...it, pos: [diningTableX - 2.2, 0, diningTableZ - 1.5], rotY: 90 };
+      }
+      if (it.id === 'dining-chair-2') {
+        return { ...it, pos: [diningTableX - 2.2, 0, diningTableZ + 1.5], rotY: 90 };
+      }
+      if (it.id === 'dining-chair-3') {
+        return { ...it, pos: [diningTableX + 2.2, 0, diningTableZ - 1.5], rotY: -90 };
+      }
+      if (it.id === 'dining-chair-4') {
+        return { ...it, pos: [diningTableX + 2.2, 0, diningTableZ + 1.5], rotY: -90 };
+      }
+      return it;
+    });
+  }
+
   // ============================================================================
-  // 2. INTERIOR GARAGE-TO-FOYER STAIRCASE CLEARANCE ADJUSTMENTS (LEVEL 2 FOYER)
+  // 2. LAUNDRY / MUDROOM-TO-GARAGE INTERIOR STAIRCASE (REAR-WEST CORNER)
   // ============================================================================
   if (toggles.garageInteriorStair) {
-    // Stairwell opening on Level 2 occupies X = [-8.05 .. -5.05], Z = [9.8 .. 19.2]
-    // Shift entry wardrobe cleanly to [-11.4 .. -8.2] against z = 8.3 wall and nudge Roborock #1 dock
-    // so the top landing at z = 8.4..9.8 has a wide, dry indoor arrival right beside the front door!
+    // Replace side-by-side washer/dryer across X=6.6..9.2 with a Stacked WashTower + Mudroom Cabinet at X=3.8..8.2,
+    // freeing X = [+8.5 .. +11.6] inside the Laundry Room for a straight 13-step descent into the back-right of the Garage!
+    // Front Entry Foyer (wood-slat divider & full coat wardrobe) stays 100% untouched!
     items = items
-      .filter((it) => it.id !== 'divider_slat-my6ynjan')
+      .filter((it) => it.id !== 'l2-washer' && it.id !== 'l2-dryer')
       .map((it) => {
-        if (it.id === 'wardrobe_tall-my7j57fq') {
+        // Carve the right end of wall-l2-mid-core (z = -3.1) so X = [+8.45 .. +11.6] opens cleanly for the stairwell shaft
+        if (it.id === 'wall-l2-mid-core') {
           return {
             ...it,
-            pos: [-9.85, 0, 9.45],
-            size: [3.3, 7.5, 1.9],
+            pos: [-1.6, 0, -3.1],
+            size: [20.2, 7.5, 0.38],
           };
         }
-        if (it.id === 'robot_dock-my7t1c12') {
+        // Relocate the tall Dining bookcase onto the stairwell bulkhead's North/West face (or beside hall steps)
+        if (it.id === 'bookshelf_tall-my6yry0q') {
           return {
             ...it,
-            pos: [-3.6, 0, 9.35],
+            pos: [6.0, 0, -2.35],
+            size: [4.2, 7.5, 1.2],
             rotY: 0,
           };
         }
         return it;
       });
+
+    items.push(
+      // Stacked WashTower + Mudroom Utility Counter & Upper Cabinet in Laundry Room (X = +3.8 .. +8.2)
+      {
+        id: 'inspo-l2-mudroom-washtower',
+        kind: 'washer_dryer',
+        label: 'Mudroom Stacked WashTower',
+        roomId: 'laundry',
+        floor: 2,
+        pos: [4.9, 0, -4.5],
+        size: [2.3, 5.25, 2.2],
+        rotY: 0,
+        color: '#f5f2eb',
+        accentColor: '#3a3f46',
+      },
+      {
+        id: 'inspo-l2-mudroom-cabinet',
+        kind: 'counter_sink',
+        label: 'Mudroom Utility Sink & Drop Counter',
+        roomId: 'laundry',
+        floor: 2,
+        pos: [7.15, 0, -4.5],
+        size: [2.1, 2.8, 2.15],
+        rotY: 0,
+        color: '#f6efe0',
+        accentColor: '#b87642',
+      },
+      {
+        id: 'inspo-l2-mudroom-upper',
+        kind: 'cabinet_upper',
+        label: 'Mudroom Upper Linen Cabinet',
+        roomId: 'laundry',
+        floor: 2,
+        pos: [7.15, 3.85, -4.0],
+        size: [2.1, 1.8, 1.25],
+        rotY: 0,
+        color: '#f6efe0',
+        accentColor: '#b87642',
+      },
+      // Enclosed Dining-Corner Stairwell Chase Walls (X = +8.45, Z = -3.1 .. +3.65; and Z = +3.65, X = +8.45 .. +11.6)
+      {
+        id: 'inspo-wall-stair-chase-west',
+        kind: 'wall_interior',
+        label: 'Garage Stairwell Chase Wall',
+        roomId: 'dining_room',
+        floor: 2,
+        pos: [8.45, 0, 0.28],
+        size: [6.8, 7.5, 0.36],
+        rotY: 90,
+        color: '#fff7ea',
+      },
+      {
+        id: 'inspo-wall-stair-chase-north',
+        kind: 'wall_interior',
+        label: 'Garage Stairwell North Header Wall',
+        roomId: 'dining_room',
+        floor: 2,
+        pos: [10.05, 0, 3.65],
+        size: [3.25, 7.5, 0.36],
+        rotY: 0,
+        color: '#fff7ea',
+      }
+    );
+
+    rooms = rooms.map((r) =>
+      r.id === 'laundry'
+        ? {
+            ...r,
+            name: 'Laundry, Mudroom & Garage Stair',
+            description: 'Stacked WashTower, mudroom sink & direct indoor oak staircase down to Garage',
+          }
+        : r
+    );
   }
 
   // ============================================================================
-  // 3. GARDEN PLAYROOM / DEN + DOWNSTAIRS WFH STUDIO + BUILT-IN LAUNDRY (LEVEL 2)
+  // 3. GARDEN PLAYROOM / DEN + GRANDPARENTS GUEST SUITE (LEVEL 2 SPLIT-LEVEL)
   // ============================================================================
   if (toggles.gardenPlayroomAndWfh) {
-    const removeRearIds = new Set([
-      'guest-daybed',
-      'door-l2-dog',
-    ]);
-    items = items.filter((it) => !removeRearIds.has(it.id));
+    items = items.filter((it) => it.id !== 'door-l2-dog');
 
     items = items.map((it) => {
-      // Widen Guest Room rear garden window for Sam's WFH Studio
+      // Widen Guest Room rear garden window for bright Grandparents / Guest Suite
       if (it.id === 'win-l2-guest-rear') {
         return {
           ...it,
           pos: [-6.6, 2.2, -22.8],
           size: [5.8, 3.5, 0.56],
+        };
+      }
+      if (it.id === 'guest-daybed') {
+        return {
+          ...it,
+          label: 'Guest Suite Queen/Daybed',
+          pos: [-8.6, 0, -16.2],
+          size: [3.9, 2.2, 6.6],
+          rotY: 90,
+          color: '#8fb096',
+          accentColor: '#c98e5b',
         };
       }
       // Upgrade Dog Room backyard slider to an 8.2' Multi-Slide Indoor-Outdoor Glass Wall
@@ -277,7 +383,6 @@ export function buildFutureLayout(
           size: [8.2, 6.8, 0.55],
         };
       }
-      // Tuck Dog Bed in cozy sunny corner by the wide glass slider
       if (it.id === 'dog-bed-pup') {
         return {
           ...it,
@@ -287,31 +392,60 @@ export function buildFutureLayout(
       return it;
     });
 
+    // If Laundry Stair isn't active, still upgrade the side-by-side laundry with a walnut folding counter & upper cabinets
+    if (!toggles.garageInteriorStair) {
+      items.push(
+        {
+          id: 'inspo-l2-laundry-counter',
+          kind: 'counter_straight',
+          label: 'Walnut Laundry Folding Counter',
+          roomId: 'laundry',
+          floor: 2,
+          pos: [7.9, 2.62, -4.6],
+          size: [5.2, 0.22, 2.38],
+          rotY: 0,
+          color: '#b87642',
+          accentColor: '#c98e5b',
+        },
+        {
+          id: 'inspo-l2-laundry-upper',
+          kind: 'cabinet_upper',
+          label: 'Built-In Linen & Detergent Cabinets',
+          roomId: 'laundry',
+          floor: 2,
+          pos: [7.9, 3.85, -4.0],
+          size: [5.2, 1.8, 1.28],
+          rotY: 0,
+          color: '#f6efe0',
+          accentColor: '#b87642',
+        }
+      );
+    }
+
     items.push(
-      // Built-in Walnut Laundry Folding Counter & Shaker Linen Upper Cabinets
+      // Guest Suite Wardrobe & Nightstand (Rear-East)
       {
-        id: 'inspo-l2-laundry-counter',
-        kind: 'counter_straight',
-        label: 'Walnut Laundry Folding Counter',
-        roomId: 'laundry',
+        id: 'inspo-guest-wardrobe',
+        kind: 'wardrobe_tall',
+        label: 'Guest Suite Wardrobe',
+        roomId: 'guest_room',
         floor: 2,
-        pos: [7.9, 2.62, -4.6],
-        size: [5.2, 0.22, 2.38],
+        pos: [-9.2, 0, -10.7],
+        size: [4.2, 5.6, 1.75],
         rotY: 0,
-        color: '#b87642',
+        color: '#f6efe0',
         accentColor: '#c98e5b',
       },
       {
-        id: 'inspo-l2-laundry-upper',
-        kind: 'cabinet_upper',
-        label: 'Built-In Linen & Detergent Cabinets',
-        roomId: 'laundry',
+        id: 'inspo-guest-rug',
+        kind: 'rug',
+        label: 'Guest Suite Wool Rug',
+        roomId: 'guest_room',
         floor: 2,
-        pos: [7.9, 4.85, -4.0],
-        size: [5.2, 2.3, 1.28],
+        pos: [-6.8, 0, -16.4],
+        size: [7.4, 0.06, 9.2],
         rotY: 0,
-        color: '#f6efe0',
-        accentColor: '#b87642',
+        color: '#f3e6ce',
       },
 
       // Wide Acoustic Double Glass Pocket Doors into Kids' Playroom / Garden Den (Dog Room)
@@ -359,55 +493,6 @@ export function buildFutureLayout(
         size: [6.0, 2.6, 1.2],
         rotY: 90,
         color: '#c98e5b',
-      },
-
-      // Sam's Quiet Downstairs Dual-Desk WFH Studio in Guest Room (East Rear)
-      {
-        id: 'inspo-wfh-desk-1',
-        kind: 'desk',
-        label: "Sam's Ultrawide Studio Desk",
-        roomId: 'guest_room',
-        floor: 2,
-        pos: [-10.3, 0, -13.4],
-        size: [4.6, 3.45, 2.3],
-        rotY: 90,
-        color: '#d69e66',
-        accentColor: '#1f242b',
-      },
-      {
-        id: 'inspo-wfh-desk-2',
-        kind: 'desk',
-        label: 'Secondary Laptop Desk',
-        roomId: 'guest_room',
-        floor: 2,
-        pos: [-10.3, 0, -18.2],
-        size: [4.4, 2.6, 2.3],
-        rotY: 90,
-        color: '#d69e66',
-        accentColor: '#c9d1d9',
-      },
-      {
-        id: 'inspo-wfh-chair',
-        kind: 'office_chair',
-        label: 'Studio Ergonomic Chair',
-        roomId: 'guest_room',
-        floor: 2,
-        pos: [-7.95, 0, -15.4],
-        size: [1.85, 2.85, 1.85],
-        rotY: -90,
-        color: '#2d3036',
-      },
-      {
-        id: 'inspo-wfh-daybed',
-        kind: 'daybed',
-        label: 'Studio Guest Daybed',
-        roomId: 'guest_room',
-        floor: 2,
-        pos: [-3.9, 0, -16.4],
-        size: [3.4, 2.15, 6.4],
-        rotY: -90,
-        color: '#8fb096',
-        accentColor: '#b87d4e',
       }
     );
 
@@ -415,15 +500,15 @@ export function buildFutureLayout(
       if (r.id === 'guest_room') {
         return {
           ...r,
-          name: "Sam's WFH Studio & Guest",
-          description: 'Quiet closed-door garden studio with dual desks & guest daybed',
+          name: 'Guest & Grandparents Suite',
+          description: 'Quiet split-level guest bedroom right beside Downstairs Full Bath',
         };
       }
       if (r.id === 'dog_room') {
         return {
           ...r,
           name: 'Kids Playroom & Garden Den',
-          description: "Glass-pocket family den with 8.2' multi-slide patio opening",
+          description: "Glass-pocket family den with 8.2' multi-slide backyard patio opening",
         };
       }
       return r;
@@ -431,12 +516,13 @@ export function buildFutureLayout(
   }
 
   // ============================================================================
-  // 4. STEPPED LEVEL 3 ADDITION (+278 SQ FT, 3BR/2BA + WASHTOWER)
-  //    + 283 SQ FT WALK-OUT BAY-VIEW ROOF TERRACE AT Y = 16'
+  // 4. STEPPED LEVEL 3 ADDITION (+293 SQ FT -> 1,943 SQ FT = 0.72 FAR MAX!)
+  //    - FRONT-WEST MASTER SUITE + PRIVATE MASTER-ONLY EN-SUITE BATHROOM
+  //    - FRONT-EAST SAM'S UPSTAIRS BAY-VIEW SKY OFFICE (DUAL DESKS + BAY WINDOW)
+  //    - 2 EAST KIDS' BEDROOMS + EXISTING KIDS' HALL BATH
+  //    - 24' × 11.2' (269 SQ FT) WALK-OUT BAY-VIEW ROOFTOP TERRACE AT Y = 16'
   // ============================================================================
   if (toggles.steppedL3AndRoofDeck) {
-    // Keep only the rear stair landing balcony door & existing Rear-West Kids' Hall Bath fixtures;
-    // rebuild the rest of Level 3 into a true 3-Bedroom, 2-Bath family sleeping floor + Front Bay Roof Deck!
     const keepL3Ids = new Set([
       'door-l3-upper-deck',
       'l3-hall-runner',
@@ -455,52 +541,64 @@ export function buildFutureLayout(
     items = items.filter((it) => it.floor !== 3 || keepL3Ids.has(it.id));
 
     items.push(
-      // ---- LEVEL 3 INTERIOR ARCHITECTURE & WALLS ----
-      // East stairwell wall (shortened to z = -19.5 .. -8.4 for Kid Bedroom #1)
+      // ---- LEVEL 3 INTERIOR WALLS & DOORS ----
+      // East stairwell wall along Kid Bedroom #1 (z = -19.5 .. -8.8)
       {
         id: 'inspo-wall-l3-stair-east',
         kind: 'wall_interior',
         label: 'Kid #1 / Stairwell Wall',
         roomId: 'bedroom',
         floor: 3,
-        pos: [-1.9, 0, -13.95],
-        size: [11.1, 7.5, 0.38],
+        pos: [-1.9, 0, -14.15],
+        size: [10.7, 7.5, 0.38],
         rotY: 90,
         color: '#fff7ea',
       },
-      // Partition wall between Kid Bedroom #1 (Rear-East) and Kid Bedroom #2 (Front-East) at z = -8.4
+      // Partition between Kid Bedroom #1 (Rear-East) and Kid Bedroom #2 (Mid-East) at z = -8.8
       {
-        id: 'inspo-wall-l3-kids-div',
+        id: 'inspo-wall-l3-kid1-kid2',
         kind: 'wall_interior',
         label: 'Kid #1 / Kid #2 Party Wall',
         roomId: 'bedroom',
         floor: 3,
-        pos: [-6.9, 0, -8.4],
+        pos: [-6.9, 0, -8.8],
         size: [9.6, 7.5, 0.38],
         rotY: 0,
         color: '#fff7ea',
       },
-      // Continuous West Bath + Primary En-Suite Hall Wall (x = 4.8, z = -22.6 .. -6.8)
+      // Partition between Kid Bedroom #2 (Mid-East) and Sam's Bay-View Sky Office (Front-East) at z = +1.5
+      {
+        id: 'inspo-wall-l3-kid2-office',
+        kind: 'wall_interior',
+        label: "Kid #2 / Sam's Sky Office Wall",
+        roomId: 'sam_s_office',
+        floor: 3,
+        pos: [-6.9, 0, 1.5],
+        size: [9.6, 7.5, 0.38],
+        rotY: 0,
+        color: '#fff7ea',
+      },
+      // Continuous West Hall Wall sealing off Kids' Hall Bath + Master-Only En-Suite Bath (x = 4.8, z = -22.6 .. -7.2)
       {
         id: 'inspo-wall-l3-baths-east',
         kind: 'wall_interior',
         label: 'Upstairs Baths Hall Wall',
         roomId: 'upstairs_bath',
         floor: 3,
-        pos: [4.8, 0, -14.7],
-        size: [15.8, 7.5, 0.38],
+        pos: [4.8, 0, -14.9],
+        size: [15.4, 7.5, 0.38],
         rotY: 90,
         color: '#fff7ea',
       },
-      // Central Walk-Out Gallery Hall East Wall (x = -2.2, z = -8.4 .. +11.4) + Kid #2 Door
+      // Central Walk-Out Gallery Hall East Wall (x = -2.2, z = -8.8 .. +12.0) + Kid #2 Door + Sam's Office Door
       {
         id: 'inspo-wall-l3-gallery-east',
         kind: 'wall_interior',
-        label: 'Kid #2 Gallery Hall Wall',
+        label: 'East Wing Gallery Hall Wall',
         roomId: 'bedroom',
         floor: 3,
-        pos: [-2.2, 0, 1.5],
-        size: [19.8, 7.5, 0.38],
+        pos: [-2.2, 0, 1.6],
+        size: [20.8, 7.5, 0.38],
         rotY: 90,
         color: '#fff7ea',
       },
@@ -510,54 +608,65 @@ export function buildFutureLayout(
         label: 'Kid Bedroom #2 Door',
         roomId: 'bedroom',
         floor: 3,
-        pos: [-2.2, 0, -5.5],
+        pos: [-2.2, 0, -6.4],
+        size: [2.5, 6.8, 0.5],
+        rotY: 90,
+        color: '#f2ece1',
+      },
+      {
+        id: 'inspo-door-l3-sky-office',
+        kind: 'door_single',
+        label: "Sam's Bay-View Office Door",
+        roomId: 'sam_s_office',
+        floor: 3,
+        pos: [-2.2, 0, 3.8],
         size: [2.6, 6.8, 0.5],
         rotY: 90,
         color: '#f2ece1',
       },
-      // Central Walk-Out Gallery Hall West Wall (x = +1.0, z = -6.8 .. +11.4)
+      // Central Walk-Out Gallery Hall West Wall (x = +1.0, z = -7.2 .. +12.0)
       {
         id: 'inspo-wall-l3-gallery-west',
         kind: 'wall_interior',
-        label: 'Primary Suite Gallery Wall',
-        roomId: 'sam_s_office',
+        label: 'Master Suite Gallery Wall',
+        roomId: 'bedroom',
         floor: 3,
-        pos: [1.0, 0, 2.3],
-        size: [18.2, 7.5, 0.38],
+        pos: [1.0, 0, 2.4],
+        size: [19.2, 7.5, 0.38],
         rotY: 90,
         color: '#fff7ea',
       },
-      // Primary Suite South Entry Wall (z = -6.8, x = +1.0 .. +4.8) + Primary Suite Door
+      // Master Suite South Entry Wall (z = -7.2, x = +1.0 .. +4.8) + Master Suite Entry Door
       {
-        id: 'inspo-wall-l3-primary-entry',
+        id: 'inspo-wall-l3-master-entry',
         kind: 'wall_interior',
-        label: 'Primary Suite Entry Wall',
-        roomId: 'sam_s_office',
+        label: 'Master Suite Entry Wall',
+        roomId: 'bedroom',
         floor: 3,
-        pos: [2.9, 0, -6.8],
+        pos: [2.9, 0, -7.2],
         size: [3.8, 7.5, 0.38],
         rotY: 0,
         color: '#fff7ea',
       },
       {
-        id: 'inspo-door-l3-primary',
+        id: 'inspo-door-l3-master',
         kind: 'door_single',
-        label: 'Primary Suite Entry Door',
-        roomId: 'sam_s_office',
+        label: 'Master Suite Entry Door',
+        roomId: 'bedroom',
         floor: 3,
-        pos: [2.9, 0, -6.8],
+        pos: [2.9, 0, -7.2],
         size: [2.6, 6.8, 0.5],
         rotY: 0,
         color: '#f2ece1',
       },
-      // Primary En-Suite Bathroom North Wall (z = -6.8, x = +4.8 .. +11.6) + En-Suite Door
+      // Private Master-Only En-Suite Bathroom North Wall (z = -7.2, x = +4.8 .. +11.6) + Private En-Suite Door!
       {
         id: 'inspo-wall-l3-ensuite-north',
         kind: 'wall_interior',
-        label: 'Primary En-Suite North Wall',
+        label: 'Master-Only En-Suite Wall',
         roomId: 'upstairs_bath',
         floor: 3,
-        pos: [8.2, 0, -6.8],
+        pos: [8.2, 0, -7.2],
         size: [6.8, 7.5, 0.38],
         rotY: 0,
         color: '#fff7ea',
@@ -565,53 +674,27 @@ export function buildFutureLayout(
       {
         id: 'inspo-door-l3-ensuite',
         kind: 'door_single',
-        label: 'Primary En-Suite Bath Door',
+        label: 'Private Master En-Suite Door',
         roomId: 'upstairs_bath',
         floor: 3,
-        pos: [6.3, 0, -6.8],
+        pos: [6.3, 0, -7.2],
         size: [2.4, 6.8, 0.5],
         rotY: 0,
         color: '#f2ece1',
       },
 
-      // ---- UPSTAIRS STACKED WASHTOWER CLOSET (HEAD OF STAIRWELL) ----
-      {
-        id: 'inspo-l3-washtower',
-        kind: 'washer_dryer',
-        label: 'Upstairs Stacked WashTower',
-        roomId: 'upstairs_bath',
-        floor: 3,
-        pos: [-0.2, 0, -9.35],
-        size: [2.35, 5.3, 2.2],
-        rotY: 0,
-        color: '#f5f2eb',
-        accentColor: '#3a3f46',
-      },
-
-      // ---- EXTERIOR WINDOWS & ROOFTOP TERRACE DOORS ON EXPANDED LEVEL 3 ----
+      // ---- EXTERIOR WINDOWS & WALK-OUT BAY-VIEW ROOFTOP TERRACE DOORS (Z = +12.0) ----
       {
         id: 'inspo-win-l3-kid1-east',
         kind: 'window_double',
         label: 'Kid Bedroom #1 East Window',
         roomId: 'bedroom',
         floor: 3,
-        pos: [-11.8, 2.2, -14.0],
-        size: [4.6, 3.0, 0.56],
+        pos: [-11.8, 2.2, -14.2],
+        size: [4.4, 3.0, 0.56],
         rotY: 90,
         color: '#a7d2db',
         accentColor: '#fff7ea',
-      },
-      {
-        id: 'inspo-win-l3-kid2-north',
-        kind: 'window_double',
-        label: 'Kid Bedroom #2 Bay-View Window',
-        roomId: 'bedroom',
-        floor: 3,
-        pos: [-6.9, 2.0, 11.4],
-        size: [6.2, 3.1, 0.56],
-        rotY: 0,
-        color: '#a7d2db',
-        accentColor: '#8fa0ad',
       },
       {
         id: 'inspo-win-l3-kid2-east',
@@ -619,8 +702,32 @@ export function buildFutureLayout(
         label: 'Kid Bedroom #2 East Window',
         roomId: 'bedroom',
         floor: 3,
-        pos: [-11.8, 2.2, 2.8],
-        size: [4.8, 3.0, 0.56],
+        pos: [-11.8, 2.2, -3.6],
+        size: [4.4, 3.0, 0.56],
+        rotY: 90,
+        color: '#a7d2db',
+        accentColor: '#fff7ea',
+      },
+      {
+        id: 'inspo-win-l3-office-north',
+        kind: 'window_picture',
+        label: "Sam's Office Panoramic SF Bay Window",
+        roomId: 'sam_s_office',
+        floor: 3,
+        pos: [-6.9, 2.0, 12.0],
+        size: [6.6, 3.2, 0.56],
+        rotY: 0,
+        color: '#a7d2db',
+        accentColor: '#8fa0ad',
+      },
+      {
+        id: 'inspo-win-l3-office-east',
+        kind: 'window_double',
+        label: "Sam's Office East Morning Window",
+        roomId: 'sam_s_office',
+        floor: 3,
+        pos: [-11.8, 2.2, 6.8],
+        size: [4.2, 3.0, 0.56],
         rotY: 90,
         color: '#a7d2db',
         accentColor: '#fff7ea',
@@ -631,7 +738,7 @@ export function buildFutureLayout(
         label: 'Gallery Hall Rooftop Terrace Door',
         roomId: 'upper_deck',
         floor: 3,
-        pos: [-0.6, 0, 11.4],
+        pos: [-0.6, 0, 12.0],
         size: [2.8, 6.8, 0.55],
         rotY: 0,
         flipped: false,
@@ -639,39 +746,39 @@ export function buildFutureLayout(
         accentColor: '#faf6ee',
       },
       {
-        id: 'inspo-door-l3-primary-terrace',
+        id: 'inspo-door-l3-master-terrace',
         kind: 'door_sliding',
-        label: 'Primary Suite Bay-Terrace Glass Sliders',
-        roomId: 'sam_s_office',
+        label: 'Master Suite Bay-Terrace Glass Sliders',
+        roomId: 'bedroom',
         floor: 3,
-        pos: [5.3, 0, 11.4],
+        pos: [5.3, 0, 12.0],
         size: [5.8, 6.8, 0.55],
         rotY: 0,
         color: '#a7d2db',
         accentColor: '#3a302a',
       },
       {
-        id: 'inspo-win-l3-primary-west',
+        id: 'inspo-win-l3-master-west',
         kind: 'window_transom',
-        label: 'Primary Suite West Clerestory Window',
-        roomId: 'sam_s_office',
+        label: 'Master Suite West Clerestory Window',
+        roomId: 'bedroom',
         floor: 3,
-        pos: [11.8, 5.2, 2.4],
+        pos: [11.8, 5.2, 2.8],
         size: [6.4, 1.55, 0.56],
         rotY: 90,
         color: '#a7d2db',
         accentColor: '#fff7ea',
       },
 
-      // ---- KID BEDROOM #1 FURNITURE (REAR-EAST: 9.7' × 11.1' + CLOSET) ----
+      // ---- KID BEDROOM #1 FURNITURE (REAR-EAST: 9.7' × 10.7' + REAR CLOSET) ----
       {
         id: 'inspo-kid1-bed',
         kind: 'daybed',
         label: 'Kid #1 Twin Oak Bed',
         roomId: 'bedroom',
         floor: 3,
-        pos: [-8.2, 0, -14.0],
-        size: [3.7, 2.2, 6.4],
+        pos: [-8.2, 0, -14.2],
+        size: [3.6, 2.2, 6.3],
         rotY: 90,
         color: '#8fb096',
         accentColor: '#c98e5b',
@@ -682,8 +789,8 @@ export function buildFutureLayout(
         label: 'Kid #1 Study Desk',
         roomId: 'bedroom',
         floor: 3,
-        pos: [-5.8, 0, -9.6],
-        size: [3.8, 2.55, 1.95],
+        pos: [-5.6, 0, -10.0],
+        size: [3.6, 2.55, 1.9],
         rotY: 0,
         color: '#c98e5b',
         accentColor: '#c9d1d9',
@@ -694,71 +801,36 @@ export function buildFutureLayout(
         label: 'Kid #1 Sage Play Rug',
         roomId: 'bedroom',
         floor: 3,
-        pos: [-6.8, 0, -14.2],
-        size: [7.2, 0.06, 8.4],
+        pos: [-6.8, 0, -14.4],
+        size: [7.0, 0.06, 8.0],
         rotY: 0,
         color: '#e5ecd9',
       },
 
-      // ---- KID BEDROOM #2 FURNITURE (FRONT-EAST: 9.4' × 19.4') ----
-      {
-        id: 'inspo-kid2-wardrobe',
-        kind: 'wardrobe_tall',
-        label: 'Kid #2 Built-In Closet',
-        roomId: 'bedroom',
-        floor: 3,
-        pos: [-7.6, 0, -7.2],
-        size: [5.4, 7.1, 1.85],
-        rotY: 0,
-        color: '#f6efe0',
-        accentColor: '#c98e5b',
-      },
+      // ---- KID BEDROOM #2 / NURSERY FURNITURE (MID-EAST: 9.4' × 10.3') ----
       {
         id: 'inspo-kid2-bed',
         kind: 'daybed',
         label: 'Kid #2 Twin Terracotta Bed',
         roomId: 'bedroom',
         floor: 3,
-        pos: [-8.2, 0, 2.2],
-        size: [3.7, 2.2, 6.4],
+        pos: [-8.2, 0, -3.6],
+        size: [3.6, 2.2, 6.3],
         rotY: 90,
         color: '#df8259',
         accentColor: '#c98e5b',
       },
       {
-        id: 'inspo-kid2-desk',
-        kind: 'desk',
-        label: 'Kid #2 Bay-Window Study Desk',
+        id: 'inspo-kid2-wardrobe',
+        kind: 'wardrobe_tall',
+        label: 'Kid #2 Built-In Closet',
         roomId: 'bedroom',
         floor: 3,
-        pos: [-6.9, 0, 9.8],
-        size: [4.4, 2.55, 2.05],
+        pos: [-5.4, 0, 0.45],
+        size: [3.8, 6.9, 1.65],
         rotY: 180,
-        color: '#c98e5b',
-        accentColor: '#c9d1d9',
-      },
-      {
-        id: 'inspo-kid2-chair',
-        kind: 'chair',
-        label: 'Kid #2 Study Chair',
-        roomId: 'bedroom',
-        floor: 3,
-        pos: [-6.9, 0, 7.8],
-        size: [1.45, 2.5, 1.45],
-        rotY: 0,
-        color: '#58696e',
-      },
-      {
-        id: 'inspo-kid2-books',
-        kind: 'bookshelf_tall',
-        label: 'Kid #2 Storybook Shelf',
-        roomId: 'bedroom',
-        floor: 3,
-        pos: [-10.8, 0, -2.5],
-        size: [3.6, 6.6, 1.15],
-        rotY: 90,
-        color: '#c98e5b',
-        accentColor: '#df8259',
+        color: '#f6efe0',
+        accentColor: '#c98e5b',
       },
       {
         id: 'inspo-kid2-rug',
@@ -766,10 +838,70 @@ export function buildFutureLayout(
         label: 'Kid #2 Warm Cream Rug',
         roomId: 'bedroom',
         floor: 3,
-        pos: [-6.8, 0, 2.6],
-        size: [7.2, 0.06, 11.4],
+        pos: [-6.9, 0, -3.6],
+        size: [7.0, 0.06, 7.8],
         rotY: 0,
         color: '#f3e6ce',
+      },
+
+      // ---- SAM'S UPSTAIRS BAY-VIEW SKY OFFICE (FRONT-EAST: 9.4' × 10.3') ----
+      {
+        id: 'inspo-office-desk-1',
+        kind: 'desk',
+        label: "Sam's Ultrawide Command Desk",
+        roomId: 'sam_s_office',
+        floor: 3,
+        pos: [-10.3, 0, 6.1],
+        size: [4.5, 3.45, 2.25],
+        rotY: 90,
+        color: '#d69e66',
+        accentColor: '#1f242b',
+      },
+      {
+        id: 'inspo-office-desk-2',
+        kind: 'desk',
+        label: 'Bay-View Window Laptop Desk',
+        roomId: 'sam_s_office',
+        floor: 3,
+        pos: [-6.4, 0, 10.55],
+        size: [4.4, 2.6, 2.15],
+        rotY: 180,
+        color: '#d69e66',
+        accentColor: '#c9d1d9',
+      },
+      {
+        id: 'inspo-office-chair',
+        kind: 'office_chair',
+        label: "Sam's Ergonomic Office Chair",
+        roomId: 'sam_s_office',
+        floor: 3,
+        pos: [-7.85, 0, 7.3],
+        size: [1.85, 2.85, 1.85],
+        rotY: -135,
+        color: '#2d3036',
+      },
+      {
+        id: 'inspo-office-books',
+        kind: 'bookshelf_tall',
+        label: 'Office Built-In Bookcase',
+        roomId: 'sam_s_office',
+        floor: 3,
+        pos: [-7.8, 0, 2.3],
+        size: [5.2, 6.8, 1.15],
+        rotY: 0,
+        color: '#b87d4e',
+        accentColor: '#df8259',
+      },
+      {
+        id: 'inspo-office-rug',
+        kind: 'rug',
+        label: 'Sky Office Woven Rug',
+        roomId: 'sam_s_office',
+        floor: 3,
+        pos: [-6.9, 0, 6.7],
+        size: [7.2, 0.06, 7.6],
+        rotY: 0,
+        color: '#eadbc2',
       },
       {
         id: 'inspo-gallery-runner',
@@ -778,31 +910,31 @@ export function buildFutureLayout(
         roomId: 'upper_deck',
         floor: 3,
         pos: [-0.6, 0, 2.2],
-        size: [2.0, 0.06, 15.2],
+        size: [2.0, 0.06, 16.0],
         rotY: 0,
         color: '#eadbc2',
       },
 
-      // ---- PRIMARY EN-SUITE BATHROOM FIXTURES (6.8' × 6.8', BACK-TO-BACK WET STACK) ----
+      // ---- PRIVATE MASTER-ONLY EN-SUITE BATHROOM (6.8' × 6.4', BACK-TO-BACK WET STACK) ----
       {
         id: 'inspo-ensuite-tub',
         kind: 'bathtub',
-        label: 'En-Suite Walk-In Rain Shower & Soaking Tub',
+        label: 'Master Walk-In Rain Shower & Soaking Tub',
         roomId: 'upstairs_bath',
         floor: 3,
         pos: [8.25, 0, -12.15],
-        size: [6.2, 1.9, 2.4],
+        size: [6.2, 1.9, 2.35],
         rotY: 0,
         color: '#f7fbfc',
       },
       {
         id: 'inspo-ensuite-vanity',
         kind: 'vanity_sink',
-        label: 'Primary Walnut Floating Vanity',
+        label: 'Master Walnut Floating Vanity',
         roomId: 'upstairs_bath',
         floor: 3,
-        pos: [10.6, 0, -9.2],
-        size: [3.3, 2.6, 1.75],
+        pos: [10.6, 0, -9.45],
+        size: [3.1, 2.6, 1.7],
         rotY: -90,
         color: '#7c4c2b',
         accentColor: '#ffffff',
@@ -810,95 +942,95 @@ export function buildFutureLayout(
       {
         id: 'inspo-ensuite-toilet',
         kind: 'toilet',
-        label: 'Primary En-Suite Toilet',
+        label: 'Master En-Suite Toilet',
         roomId: 'upstairs_bath',
         floor: 3,
-        pos: [5.9, 0, -9.5],
+        pos: [5.9, 0, -9.7],
         size: [1.5, 2.2, 2.0],
         rotY: 90,
         color: '#ffffff',
       },
 
-      // ---- FRONT-WEST PRIMARY BEDROOM SUITE (10.6' × 18.0') ----
+      // ---- FRONT-WEST MASTER SUITE (10.6' × 19.0') ----
       {
         id: 'bed-queen-main',
         kind: 'bed_queen',
-        label: 'Primary Suite Walnut Bed',
-        roomId: 'sam_s_office',
+        label: 'Master Suite Walnut Bed',
+        roomId: 'bedroom',
         floor: 3,
-        pos: [8.2, 0, 2.4],
+        pos: [8.2, 0, 2.8],
         size: [5.6, 2.5, 6.4],
         rotY: -90,
         color: '#7c9273',
         accentColor: '#8d5732',
       },
       {
-        id: 'inspo-primary-ns-1',
+        id: 'inspo-master-ns-1',
         kind: 'side_table',
-        label: 'Primary North Nightstand',
-        roomId: 'sam_s_office',
+        label: 'Master North Nightstand',
+        roomId: 'bedroom',
         floor: 3,
-        pos: [10.65, 0, 6.0],
+        pos: [10.65, 0, 6.4],
         size: [1.55, 1.45, 1.5],
         rotY: -90,
         color: '#7c4c2b',
       },
       {
-        id: 'inspo-primary-ns-2',
+        id: 'inspo-master-ns-2',
         kind: 'side_table',
-        label: 'Primary South Nightstand',
-        roomId: 'sam_s_office',
+        label: 'Master South Nightstand',
+        roomId: 'bedroom',
         floor: 3,
-        pos: [10.65, 0, -1.2],
+        pos: [10.65, 0, -0.8],
         size: [1.55, 1.45, 1.5],
         rotY: -90,
         color: '#7c4c2b',
       },
       {
-        id: 'inspo-primary-wardrobe',
+        id: 'inspo-master-wardrobe',
         kind: 'wardrobe_tall',
-        label: 'Primary Slatted Oak Wardrobe',
-        roomId: 'sam_s_office',
+        label: 'Master Slatted Oak Wardrobe',
+        roomId: 'bedroom',
         floor: 3,
-        pos: [9.55, 0, -5.7],
-        size: [3.7, 6.9, 1.8],
+        pos: [9.55, 0, -6.1],
+        size: [3.7, 6.9, 1.75],
         rotY: 0,
         color: '#d9b583',
         accentColor: '#b58958',
       },
       {
-        id: 'inspo-primary-tv',
+        id: 'inspo-master-tv',
         kind: 'tv_console',
-        label: 'Primary Media & Oak Credenza',
+        label: 'Master Media & Oak Credenza',
         roomId: 'bedroom',
         floor: 3,
-        pos: [1.85, 0, 2.4],
+        pos: [1.85, 0, 2.8],
         size: [7.0, 4.6, 1.2],
         rotY: 90,
         color: '#dfc298',
         accentColor: '#1b1f26',
       },
       {
-        id: 'inspo-primary-rug',
+        id: 'inspo-master-rug',
         kind: 'rug',
-        label: 'Primary Suite Wool Rug',
-        roomId: 'sam_s_office',
+        label: 'Master Suite Wool Rug',
+        roomId: 'bedroom',
         floor: 3,
-        pos: [6.5, 0, 2.4],
-        size: [8.4, 0.06, 10.6],
+        pos: [6.5, 0, 2.8],
+        size: [8.4, 0.06, 11.0],
         rotY: 0,
         color: '#f4ead8',
       },
 
-      // ---- 24' × 11.8' WALK-OUT BAY-VIEW ROOFTOP TERRACE (Z = +11.5 .. +23.0) ----
+      // ---- 24' × 11.2' (269 SQ FT) WALK-OUT BAY-VIEW ROOFTOP TERRACE (Z = +12.1 .. +23.0) ----
       {
         id: 'inspo-roof-sofa',
         kind: 'outdoor_sofa',
         label: 'Rooftop Pergola Teak Sofa',
         roomId: 'upper_deck',
         floor: 3,
-        pos: [9.75, 0, 17.2],
-        size: [6.6, 2.5, 3.0],
+        pos: [9.75, 0, 17.5],
+        size: [6.4, 2.5, 3.0],
         rotY: -90,
         color: '#a66d43',
         accentColor: '#f7f3e8',
@@ -909,8 +1041,8 @@ export function buildFutureLayout(
         label: 'Bay-Facing Teak Lounge Chair',
         roomId: 'upper_deck',
         floor: 3,
-        pos: [4.2, 0, 19.6],
-        size: [4.1, 2.4, 2.9],
+        pos: [4.2, 0, 19.8],
+        size: [4.1, 2.4, 2.85],
         rotY: 135,
         color: '#a66d43',
         accentColor: '#f7f3e8',
@@ -921,7 +1053,7 @@ export function buildFutureLayout(
         label: 'Rooftop Smokeless Firepit',
         roomId: 'upper_deck',
         floor: 3,
-        pos: [6.2, 0, 16.8],
+        pos: [6.2, 0, 17.2],
         size: [2.35, 1.5, 2.35],
         rotY: 0,
         color: '#cfd6dc',
@@ -930,11 +1062,11 @@ export function buildFutureLayout(
       {
         id: 'inspo-roof-snowpeak',
         kind: 'snowpeak_table',
-        label: 'Bay-View Sunset Teak Dining & Bar Table',
+        label: 'Bay-View Sunset Teak Bar Table',
         roomId: 'upper_deck',
         floor: 3,
-        pos: [-6.6, 0, 19.2],
-        size: [5.4, 2.5, 3.4],
+        pos: [-6.6, 0, 19.4],
+        size: [5.4, 2.5, 3.3],
         rotY: 180,
         color: '#b87d4e',
         accentColor: '#3a302a',
@@ -945,8 +1077,8 @@ export function buildFutureLayout(
         label: 'Rooftop Rattan Sunset Bowl Chair',
         roomId: 'upper_deck',
         floor: 3,
-        pos: [-9.2, 0, 14.5],
-        size: [3.2, 3.1, 3.1],
+        pos: [-9.3, 0, 15.0],
+        size: [3.1, 3.0, 3.0],
         rotY: 32,
         color: '#8c735b',
         accentColor: '#f7f3e8',
@@ -957,7 +1089,7 @@ export function buildFutureLayout(
         label: 'Coastal Olive Tree Planter (East)',
         roomId: 'upper_deck',
         floor: 3,
-        pos: [-10.3, 0, 21.5],
+        pos: [-10.3, 0, 21.6],
         size: [1.85, 4.8, 1.85],
         rotY: 0,
         color: '#8fb096',
@@ -985,8 +1117,8 @@ export function buildFutureLayout(
         label: 'Rooftop Pergola Bistro Strand 1',
         entityId: 'switch.tp_link_smart_plug_0d7a_driveway_string_lights',
         floor: 3,
-        start: [1.7, 7.45, 11.7],
-        end: [11.2, 7.45, 18.9],
+        start: [1.7, 7.45, 12.3],
+        end: [11.2, 7.45, 19.2],
         sag: 0.65,
         bulbs: 7,
       },
@@ -995,48 +1127,55 @@ export function buildFutureLayout(
         label: 'Rooftop Pergola Bistro Strand 2',
         entityId: 'switch.tp_link_smart_plug_0d7a_driveway_string_lights',
         floor: 3,
-        start: [11.2, 7.45, 11.7],
-        end: [1.7, 7.45, 18.9],
+        start: [11.2, 7.45, 12.3],
+        end: [1.7, 7.45, 19.2],
         sag: 0.65,
         bulbs: 7,
       },
     ];
 
-    // Reposition Level 3 smart lamp & shade coordinates so pins and 3D lamps align cleanly with the new rooms
-    devicePositions['cover.ble_roller_v2_curtain'] = [-6.9, 3.8, 11.08];
-    devicePositions['light.lamp_round_bedroom'] = [10.65, 2.9, 6.0];
-    devicePositions['light.lamp_woven'] = [10.65, 2.5, -1.2];
-    devicePositions['media_player.bedroom_speaker'] = [10.4, 2.4, 2.4];
-    devicePositions['light.lamp_orb_office'] = [-10.4, 3.9, 9.8];
-    devicePositions['light.lamp_mushroom_office'] = [-5.8, 3.1, -9.6];
-    devicePositions['light.lamp_donut_office'] = [-10.8, 3.3, -14.0];
+    // Align Level 3 smart devices cleanly into Master Suite (West) and Sam's Bay-View Sky Office (Front-East)!
+    devicePositions['cover.ble_roller_v2_curtain'] = [-6.9, 3.8, 11.68];
+    devicePositions['light.lamp_round_bedroom'] = [10.65, 2.9, 6.4];
+    devicePositions['light.lamp_woven'] = [10.65, 2.5, -0.8];
+    devicePositions['media_player.bedroom_speaker'] = [10.4, 2.4, 2.8];
+    devicePositions['light.lamp_orb_office'] = [-3.5, 1.36, 10.5];
+    devicePositions['light.lamp_mushroom_office'] = [-8.1, 4.05, 10.5];
+    devicePositions['light.lamp_donut_office'] = [-11.38, 5.25, 6.1];
 
     rooms = rooms.map((r) => {
       if (r.id === 'bedroom') {
         return {
           ...r,
-          name: 'Kids Wing (Bedrooms #1 & #2)',
-          bounds: [-11.6, -2.2, -19.5, 11.2],
-          center: [-6.9, 3, -4.1],
-          description: 'Two dedicated East upstairs kids bedrooms + Bay-view study desk',
+          name: 'Master Suite + 2 Kids Bedrooms',
+          bounds: [1.0, 11.6, -7.2, 11.8],
+          center: [6.3, 3, 2.5],
+          description: 'Front-West Bay-view Master Suite w/ private En-Suite Bath + 2 East Kids Bedrooms',
         };
       }
       if (r.id === 'sam_s_office') {
         return {
           ...r,
-          name: 'Primary Suite + En-Suite Bath',
-          bounds: [1.0, 11.6, -13.6, 11.2],
-          center: [6.3, 3, 2.2],
-          description: 'Front-West Bay-view Primary Suite with walk-out rooftop terrace sliders & en-suite bath',
+          name: "Sam's Bay-View Sky Office",
+          bounds: [-11.6, -2.2, 1.5, 11.8],
+          center: [-6.9, 3, 6.6],
+          description: 'Top-floor North-East corner office with panoramic SF Bay window & L-shaped dual desks',
+        };
+      }
+      if (r.id === 'upstairs_bath') {
+        return {
+          ...r,
+          name: 'Kids Hall Bath + Master-Only En-Suite',
+          description: '2 full upstairs bathrooms sharing the back-to-back West wet stack',
         };
       }
       if (r.id === 'upper_deck') {
         return {
           ...r,
           name: 'Bay-View Rooftop Terrace + Rear Deck',
-          bounds: [-11.8, 11.8, 11.4, 23.2],
-          center: [0, 2, 17.3],
-          description: "24' × 11.8' walk-out North SF Bay-view roof deck at Y=16' with cedar pergola & firepit",
+          bounds: [-11.8, 11.8, 12.0, 23.2],
+          center: [0, 2, 17.6],
+          description: "24' × 11.2' walk-out North SF Bay-view roof deck at Y=16' with cedar pergola & firepit",
         };
       }
       return r;

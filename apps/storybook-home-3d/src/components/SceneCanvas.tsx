@@ -36,6 +36,7 @@ const CameraRig: React.FC<{ controlsRef: React.RefObject<OrbitControlsImpl | nul
   const activeFloor = useLayoutStore((s) => s.activeFloor);
   const topDownPlan = useLayoutStore((s) => s.topDownPlan);
   const steppedL3 = useLayoutStore((s) => Boolean(s.inspoToggles?.steppedL3AndRoofDeck));
+  const garageStair = useLayoutStore((s) => Boolean(s.inspoToggles?.garageInteriorStair));
 
   const { camera, size } = useThree();
   const animTimer = useRef(0);
@@ -68,6 +69,8 @@ const CameraRig: React.FC<{ controlsRef: React.RefObject<OrbitControlsImpl | nul
     const p =
       focusPreset === 'floor3' && steppedL3
         ? { pos: [40, 38, 46] as [number, number, number], target: [0, 17, -1] as [number, number, number], zoom: 14.2 }
+        : focusPreset === 'floor1' && garageStair
+        ? { pos: [-30, 34, 52] as [number, number, number], target: [2.5, 4.0, 14.0] as [number, number, number], zoom: 15.0 }
         : PRESET_VIEWS[focusPreset];
     const targetY = p.target[1] + (exploded && focusPreset === 'all' ? 9 : 0);
     desiredTarget.current.set(p.target[0], targetY, p.target[2]);
@@ -111,6 +114,7 @@ const CameraRig: React.FC<{ controlsRef: React.RefObject<OrbitControlsImpl | nul
     activeFloor,
     topDownPlan,
     steppedL3,
+    garageStair,
     viewportZoomScale,
   ]);
 

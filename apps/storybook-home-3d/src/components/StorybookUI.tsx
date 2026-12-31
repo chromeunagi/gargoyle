@@ -451,9 +451,9 @@ export const StorybookUI: React.FC = () => {
   }[] = [
     {
       key: 'steppedL3AndRoofDeck',
-      title: 'Stepped L3 (3BR/2BA) + Bay Roof Deck',
-      badge: '+278 sf • 0.71 FAR',
-      desc: "2 kids' rooms + primary en-suite + WashTower & 283 sf walk-out Y=16' SF Bay roof terrace",
+      title: 'Master Suite (2nd Bath) + Bay Office + Roof Deck',
+      badge: '+293 sf • 0.72 FAR',
+      desc: "Master w/ private en-suite bath, Sam's top-floor Bay office, 2 kids' rooms & 269 sf Y=16' roof deck",
       jumpPreset: 'roofdeck',
     },
     {
@@ -465,24 +465,24 @@ export const StorybookUI: React.FC = () => {
     },
     {
       key: 'garageInteriorStair',
-      title: 'Dry Garage-to-Foyer Stair + NACS',
-      badge: '12 Steps + EV',
-      desc: 'Enclosed indoor oak stair tucked below garage J-tracks + Rivian wall charger',
+      title: 'Laundry-to-Garage Stair + Rivian NACS',
+      badge: '13 Steps + EV',
+      desc: 'Dry indoor oak stair from Laundry/Mudroom into rear-right of garage (foyer untouched!)',
       jumpPreset: 'floor1',
     },
     {
       key: 'gardenPlayroomAndWfh',
-      title: 'Garden Playroom + Quiet WFH Studio',
+      title: 'Garden Playroom + Grandparents Guest Suite',
       badge: "8.2' Sliders",
-      desc: 'Double glass pocket playroom/den, dual-desk WFH studio in Guest Rm & built-in laundry',
+      desc: 'Double glass pocket playroom/den opening to yard + private downstairs guest suite',
       jumpPreset: 'floor2',
     },
   ];
 
   const renderInspoControlsBody = (onNavigate?: () => void) => {
-    const estGla = 1650 + (inspoToggles.steppedL3AndRoofDeck ? 278 : 0);
+    const estGla = 1650 + (inspoToggles.steppedL3AndRoofDeck ? 293 : 0);
     const estFar = (estGla / 2700).toFixed(2);
-    const bedBath = inspoToggles.steppedL3AndRoofDeck ? '4BR / 3BA' : '3BR / 2BA';
+    const bedBath = inspoToggles.steppedL3AndRoofDeck ? '4BR + Office / 3BA' : '3BR / 2BA';
 
     return (
       <div className="space-y-3 text-xs">
@@ -494,7 +494,7 @@ export const StorybookUI: React.FC = () => {
             </div>
             <div className="font-bold text-[#2b221c] mt-0.5">
               {estGla.toLocaleString()} sq ft GLA • {bedBath}
-              {inspoToggles.steppedL3AndRoofDeck ? ' + 283 sf Bay Roof Deck' : ''}
+              {inspoToggles.steppedL3AndRoofDeck ? ' + 269 sf Bay Roof Deck' : ''}
             </div>
           </div>
           <div className="text-right font-mono-tech text-[10px]">
@@ -643,12 +643,12 @@ export const StorybookUI: React.FC = () => {
                   ...(inspoToggles.steppedL3AndRoofDeck
                     ? ([
                         { id: 'roofdeck', label: '✦ Bay Roof Deck' },
-                        { id: 'floor3', label: '3BR Upstairs' },
+                        { id: 'floor3', label: 'Master + Bay Office' },
                       ] as const)
                     : []),
                   { id: 'front', label: 'Curb Appeal' },
-                  { id: 'floor2', label: 'Open Kitchen & Den' },
-                  { id: 'floor1', label: 'Garage Stair & EV' },
+                  { id: 'floor2', label: 'Kitchen & Laundry' },
+                  { id: 'floor1', label: 'Laundry→Garage Stair' },
                   { id: 'all', label: 'Whole Property' },
                 ] as { id: CameraFocusPreset; label: string }[]
               ).map((cam) => (
@@ -3759,9 +3759,9 @@ export const StorybookUI: React.FC = () => {
               <span className="truncate">
                 Inspo:{' '}
                 {inspoPreset === 'forever'
-                  ? 'Forever Home (4BR/3BA + Roof Deck)'
+                  ? 'Forever Home (Master 2nd Bath + Bay Office + Roof Deck)'
                   : inspoPreset === 'phase1'
-                  ? 'Phase 1 (Peninsula + Garage Stair)'
+                  ? 'Phase 1 (Peninsula + Laundry→Garage Stair)'
                   : 'Custom Concept'}
               </span>
             </button>
