@@ -13,6 +13,7 @@ import {
   slotForDock,
 } from '../utils/robotDocks';
 import { displayItemForSplit, splitRiseForItem } from '../utils/splitLevel';
+import { L3_DEFAULT_FRONT_Z, L3_EXPANDED_FRONT_Z } from '../data/futureLayout';
 
 const INK = '#2b221c';
 const SELECT_COLOR = '#d9653b';
@@ -38,7 +39,8 @@ function resolveWallBackedCutawayHeight(
   dollhouse: boolean,
   editMode: boolean,
   fullWallsInEdit: boolean,
-  selected: boolean
+  selected: boolean,
+  l3FrontZ: number
 ): number {
   const h = item.size[1];
   if (h < 4.2 || selected || fullWallsInEdit || (!dollhouse && !editMode)) {
@@ -52,7 +54,7 @@ function resolveWallBackedCutawayHeight(
     Math.abs(x0 - -11.8) <= 1.35 ||
     Math.abs(x1 - 11.8) <= 1.35 ||
     (fl === 2 && Math.abs(z1 - 22.8) <= 1.35) ||
-    (fl === 3 && Math.abs(z1 - -0.2) <= 1.35) ||
+    (fl === 3 && Math.abs(z1 - l3FrontZ) <= 1.35) ||
     Math.abs(z0 - -22.8) <= 1.35;
 
   let nearInteriorWall = false;
@@ -422,10 +424,10 @@ const AnimatedSoloFirepitFlames: React.FC<{
   );
 };
 
-function isExteriorDoorItem(item: LayoutItem): boolean {
+function isExteriorDoorItem(item: LayoutItem, l3FrontZ: number): boolean {
   const [x, , z] = item.pos;
   if (Math.abs(x) >= 11.3 || Math.abs(z) >= 22.2) return true;
-  if (item.floor === 3 && z >= -0.7) return true;
+  if (item.floor === 3 && Math.abs(z - l3FrontZ) <= 0.65) return true;
   if (item.floor === 1 && z <= -1.5) return true;
   return false;
 }
@@ -438,7 +440,8 @@ const ItemGeometry: React.FC<{
   fullWallsInEdit: boolean;
   selected: boolean;
   tvPlaying: boolean;
-}> = ({ item, allItems, dollhouse, editMode, fullWallsInEdit, selected, tvPlaying }) => {
+  l3FrontZ: number;
+}> = ({ item, allItems, dollhouse, editMode, fullWallsInEdit, selected, tvPlaying, l3FrontZ }) => {
   const [w, h, d] = item.size;
   const c = item.color;
   const ac = item.accentColor || '#c98e5b';
@@ -500,7 +503,7 @@ const ItemGeometry: React.FC<{
     // ---- DOORS & ENTRANCES ----
     case 'door_single': {
       // Interior doorways simply carve a clean walkable opening in the wall (no swinging slab or floor arc)
-      if (!isExteriorDoorItem(item)) {
+      if (!isExteriorDoorItem(item, l3FrontZ)) {
         if (!editMode) return null;
         return (
           <group>
@@ -539,7 +542,7 @@ const ItemGeometry: React.FC<{
     }
 
     case 'door_double': {
-      if (!isExteriorDoorItem(item)) {
+      if (!isExteriorDoorItem(item, l3FrontZ)) {
         if (!editMode) return null;
         return (
           <group>
@@ -862,7 +865,8 @@ const ItemGeometry: React.FC<{
         dollhouse,
         editMode,
         fullWallsInEdit,
-        selected
+        selected,
+        l3FrontZ
       );
       return (
         <group>
@@ -905,7 +909,8 @@ const ItemGeometry: React.FC<{
         dollhouse,
         editMode,
         fullWallsInEdit,
-        selected
+        selected,
+        l3FrontZ
       );
       const hasCenterMirror = item.kind === 'wardrobe_tall' && item.accentColor === '#cfe4ef';
       const isSlattedOak = item.kind === 'wardrobe_tall' && item.accentColor === '#b58958';
@@ -969,7 +974,8 @@ const ItemGeometry: React.FC<{
         dollhouse,
         editMode,
         fullWallsInEdit,
-        selected
+        selected,
+        l3FrontZ
       );
       const shelves = Math.max(2, Math.round(effH / 1.45));
       const bookH = Math.min(0.78, (effH / shelves) * 0.58);
@@ -1605,6 +1611,98 @@ const ItemGeometry: React.FC<{
       return <PartBox pos={[0, h / 2, 0]} size={[w, h, d]} color={c} selected={selected} />;
     }
 
+    case 'daybed': {
+      return (
+        <group>
+          {/* Warm oak twin platform & corner posts */}
+          <PartBox pos={[0, h * 0.24, 0]} size={[w, h * 0.42, d]} color={ac} selected={selected} />
+          {/* Headboard (-Z) & back rail (-X) */}
+          <PartBox pos={[0, h * 0.62, -d * 0.46]} size={[w, h * 0.88, 0.22]} color={ac} />
+          {/* Crisp cream mattress + colored throw & plump pillows */}
+          <PartBox pos={[0, h * 0.52, 0.08]} size={[w * 0.92, h * 0.22, d * 0.88]} color="#f8f5ee" selected={selected} />
+          <PartBox pos={[0, h * 0.64, d * 0.16]} size={[w * 0.93, 0.13, d * 0.5]} color={c} />
+          <PartBox pos={[0, h * 0.72, -d * 0.3]} size={[w * 0.68, 0.28, 0.95]} color="#fff9ee" />
+        </group>
+      );
+    }
+
+    case 'barstool': {
+      const seatH = h * 0.14;
+      const legH = h - seatH;
+      return (
+        <group>
+          {/* Upholstered cream/oak saddle seat */}
+          <PartBox
+            pos={[0, h - seatH / 2, 0]}
+            size={[w * 0.88, seatH, d * 0.82]}
+            color={item.accentColor || '#f6efe0'}
+            selected={selected}
+          />
+          <PartBox
+            pos={[0, h - seatH - 0.06, 0]}
+            size={[w * 0.84, 0.12, d * 0.78]}
+            color={c}
+            selected={selected}
+          />
+          {/* 4 tapered oak legs + matte-black footrest stretcher */}
+          {[
+            [-w * 0.34, -d * 0.3],
+            [w * 0.34, -d * 0.3],
+            [-w * 0.34, d * 0.3],
+            [w * 0.34, d * 0.3],
+          ].map(([lx, lz], idx) => (
+            <PartBox key={idx} pos={[lx, (legH - 0.06) / 2, lz]} size={[0.11, legH - 0.06, 0.11]} color={c} />
+          ))}
+          <PartBox pos={[0, h * 0.32, d * 0.3]} size={[w * 0.68, 0.07, 0.07]} color="#3a302a" />
+          <PartBox pos={[0, h * 0.32, -d * 0.3]} size={[w * 0.68, 0.07, 0.07]} color="#3a302a" />
+        </group>
+      );
+    }
+
+    case 'washer_dryer': {
+      const isStackedTower = h > 3.8;
+      const drumR = Math.min(w, isStackedTower ? h * 0.45 : h) * 0.32;
+      const drumCenters = isStackedTower ? [h * 0.24, h * 0.74] : [h * 0.46];
+      return (
+        <group>
+          <PartBox pos={[0, h / 2, 0]} size={[w, h, d]} color={c} selected={selected} />
+          {/* Control bar fascia */}
+          <PartBox
+            pos={[0, isStackedTower ? h * 0.5 : h * 0.88, d / 2 + 0.025]}
+            size={[w * 0.88, 0.22, 0.05]}
+            color={item.accentColor || '#3a3f46'}
+          />
+          {/* Front-load circular glass porthole drum(s) */}
+          {drumCenters.map((cy, idx) => (
+            <group key={idx} position={[0, cy, d / 2 + 0.03]}>
+              <mesh rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[drumR, drumR, 0.06, 20]} />
+                <meshStandardMaterial color="#353b42" roughness={0.4} metalness={0.45} />
+                <Edges threshold={22} color={selected ? SELECT_COLOR : INK} />
+              </mesh>
+              <mesh position={[0, 0, 0.035]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[drumR * 0.76, drumR * 0.76, 0.02, 18]} />
+                <meshStandardMaterial color="#9ab8c7" roughness={0.2} metalness={0.5} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      );
+    }
+
+    case 'cabinet_upper': {
+      const halfW = (w - 0.16) / 2;
+      return (
+        <group>
+          <PartBox pos={[0, h / 2, 0]} size={[w, h, d]} color={c} selected={selected} />
+          <PartBox pos={[-halfW / 2 - 0.02, h / 2, d / 2 + 0.025]} size={[halfW, h - 0.14, 0.05]} color={c} />
+          <PartBox pos={[halfW / 2 + 0.02, h / 2, d / 2 + 0.025]} size={[halfW, h - 0.14, 0.05]} color={c} />
+          <PartBox pos={[-0.14, h * 0.25, d / 2 + 0.06]} size={[0.06, 0.42, 0.06]} color={ac} />
+          <PartBox pos={[0.14, h * 0.25, d / 2 + 0.06]} size={[0.06, 0.42, 0.06]} color={ac} />
+        </group>
+      );
+    }
+
     default:
       return <PartBox pos={[0, h / 2, 0]} size={[w, h, d]} color={c} selected={selected} />;
   }
@@ -1614,9 +1712,14 @@ const ItemGeometry: React.FC<{
 const ActiveFloorGrid: React.FC<{ floor: 1 | 2 | 3 }> = ({ floor }) => {
   const editMode = useLayoutStore((s) => s.editMode);
   const activeFloor = useLayoutStore((s) => s.activeFloor);
+  const steppedL3 = useLayoutStore((s) => Boolean(s.inspoToggles?.steppedL3AndRoofDeck));
 
   const bounds: [number, number, number, number] =
-    floor === 3 ? [-12, 12, -29, 0] : floor === 2 ? [-15, 15, -48, 23] : [-14, 15, -2, 48];
+    floor === 3
+      ? [-12, 12, -29, steppedL3 ? 23.5 : 0]
+      : floor === 2
+      ? [-15, 15, -48, 23]
+      : [-14, 15, -2, 48];
 
   const gridLines = useMemo(() => {
     const [x0, x1, z0, z1] = bounds;
@@ -1677,6 +1780,8 @@ export const FloorEditableItems: React.FC<{
   const items = useLayoutStore((s) => s.items);
   const editMode = useLayoutStore((s) => s.editMode);
   const fullWallsInEdit = useLayoutStore((s) => s.fullWallsInEdit);
+  const steppedL3 = useLayoutStore((s) => Boolean(s.inspoToggles?.steppedL3AndRoofDeck));
+  const l3FrontZ = steppedL3 ? L3_EXPANDED_FRONT_Z : L3_DEFAULT_FRONT_Z;
   const selectedItemId = useLayoutStore((s) => s.selectedItemId);
   const selectItem = useLayoutStore((s) => s.selectItem);
   const updateItem = useLayoutStore((s) => s.updateItem);
@@ -1776,6 +1881,7 @@ export const FloorEditableItems: React.FC<{
               fullWallsInEdit={fullWallsInEdit}
               selected={isSelected}
               tvPlaying={tvPlaying}
+              l3FrontZ={l3FrontZ}
             />
 
             {isSelected && (

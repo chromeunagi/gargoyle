@@ -13,6 +13,13 @@ import {
   type HangingLightStrand,
   type LayoutItem,
 } from '../data/defaultLayout';
+import {
+  INSPO_PRESET_TOGGLES,
+  buildFutureLayout,
+  hasAnyInspoToggle,
+  type InspoPresetId,
+  type InspoToggles,
+} from '../data/futureLayout';
 
 interface LayoutSnapshot {
   rooms: RoomZone[];
@@ -43,6 +50,13 @@ interface LayoutStore {
   hangingStrands: HangingLightStrand[];
   devicePositions: Record<string, [number, number, number]>;
   undoStack: LayoutSnapshot[];
+
+  // Secret Inspo / Future Architectural Preview State (never persisted over real layout!)
+  inspoPreset: InspoPresetId;
+  inspoToggles: InspoToggles;
+  realSnapshot: LayoutSnapshot | null;
+  setInspoPreset: (preset: Exclude<InspoPresetId, 'custom'>) => void;
+  toggleInspoModule: (key: keyof InspoToggles) => void;
 
   // Lifecycle & Floor Mode
   loadLayout: () => Promise<void>;
@@ -200,6 +214,10 @@ const isStaticHaHost = () =>
   typeof window !== 'undefined' && window.location.pathname.startsWith('/local/');
 
 function scheduleSave(get: () => LayoutStore, set: (partial: Partial<LayoutStore>) => void) {
+  // Hard safety guard: NEVER persist secret Inspo/Future concept preview over live house-layout.json or localStorage!
+  if (hasAnyInspoToggle(get().inspoToggles)) {
+    return;
+  }
   set({ saveStatus: 'saving' });
   if (saveTimeout) clearTimeout(saveTimeout);
   saveTimeout = setTimeout(async () => {
@@ -264,6 +282,114 @@ const createLayoutStore = () =>
   devicePositions: {},
   undoStack: [],
 
+  inspoPreset: 'off',
+  inspoToggles: { ...INSPO_PRESET_TOGGLES.off },
+  realSnapshot: null,
+
+  setInspoPreset: (preset) => {
+    const cur = get();
+    const wasInspo = hasAnyInspoToggle(cur.inspoToggles);
+    const baseSnap: LayoutSnapshot =
+      wasInspo && cur.realSnapshot
+        ? cur.realSnapshot
+        : {
+            rooms: structuredClone(cur.rooms),
+            items: structuredClone(cur.items),
+            hangingStrands: structuredClone(cur.hangingStrands),
+            devicePositions: structuredClone(cur.devicePositions),
+          };
+    const nextToggles = { ...INSPO_PRESET_TOGGLES[preset] };
+    const nextActive = hasAnyInspoToggle(nextToggles);
+    if (nextActive && typeof window !== 'undefined') {
+      sessionStorage.setItem(SS_EDIT_MODE_KEY, '0');
+    }
+    const derived = nextActive
+      ? buildFutureLayout(baseSnap, nextToggles)
+      : {
+          rooms: structuredClone(baseSnap.rooms),
+          items: structuredClone(baseSnap.items),
+          hangingStrands: structuredClone(baseSnap.hangingStrands),
+          devicePositions: structuredClone(baseSnap.devicePositions),
+        };
+    set({
+      inspoPreset: preset,
+      inspoToggles: nextToggles,
+      realSnapshot: nextActive ? baseSnap : null,
+      ...(nextActive
+        ? {
+            editMode: false,
+            selectedItemId: null,
+            selectedStrandId: null,
+            topDownPlan: false,
+            isDragging3D: false,
+          }
+        : {}),
+      ...derived,
+    });
+  },
+
+  toggleInspoModule: (key) => {
+    const cur = get();
+    const wasInspo = hasAnyInspoToggle(cur.inspoToggles);
+    const baseSnap: LayoutSnapshot =
+      wasInspo && cur.realSnapshot
+        ? cur.realSnapshot
+        : {
+            rooms: structuredClone(cur.rooms),
+            items: structuredClone(cur.items),
+            hangingStrands: structuredClone(cur.hangingStrands),
+            devicePositions: structuredClone(cur.devicePositions),
+          };
+    const nextToggles: InspoToggles = {
+      ...cur.inspoToggles,
+      [key]: !cur.inspoToggles[key],
+    };
+    const nextActive = hasAnyInspoToggle(nextToggles);
+    const matchesPreset = (p: Exclude<InspoPresetId, 'custom'>) => {
+      const ref = INSPO_PRESET_TOGGLES[p];
+      return (
+        ref.steppedL3AndRoofDeck === nextToggles.steppedL3AndRoofDeck &&
+        ref.openPeninsulaKitchen === nextToggles.openPeninsulaKitchen &&
+        ref.garageInteriorStair === nextToggles.garageInteriorStair &&
+        ref.gardenPlayroomAndWfh === nextToggles.gardenPlayroomAndWfh
+      );
+    };
+    const nextPreset: InspoPresetId = !nextActive
+      ? 'off'
+      : matchesPreset('forever')
+      ? 'forever'
+      : matchesPreset('phase1')
+      ? 'phase1'
+      : 'custom';
+
+    if (nextActive && typeof window !== 'undefined') {
+      sessionStorage.setItem(SS_EDIT_MODE_KEY, '0');
+    }
+    const derived = nextActive
+      ? buildFutureLayout(baseSnap, nextToggles)
+      : {
+          rooms: structuredClone(baseSnap.rooms),
+          items: structuredClone(baseSnap.items),
+          hangingStrands: structuredClone(baseSnap.hangingStrands),
+          devicePositions: structuredClone(baseSnap.devicePositions),
+        };
+    set({
+      inspoPreset: nextPreset,
+      inspoToggles: nextToggles,
+      realSnapshot: nextActive ? baseSnap : null,
+      ...(nextActive
+        ? {
+            editMode: false,
+            selectedItemId: null,
+            selectedStrandId: null,
+            topDownPlan: false,
+            isDragging3D: false,
+          }
+        : {}),
+      ...derived,
+    });
+  },
+
   loadLayout: async () => {
     let remotePayload: PersistedLayoutPayload | null = null;
     let localPayload: PersistedLayoutPayload | null = null;
@@ -325,13 +451,27 @@ const createLayoutStore = () =>
           // ignore
         }
       }
-      set({
+      const cleanBase: LayoutSnapshot = {
         rooms: migrateRooms(chosen.rooms),
         items: migrateItems(chosen.items),
         hangingStrands: migrateHangingStrands(chosen.hangingStrands),
         devicePositions: sanitizeDevicePositions(chosen.devicePositions),
-        loaded: true,
-      });
+      };
+      const curToggles = get().inspoToggles;
+      if (hasAnyInspoToggle(curToggles)) {
+        const derived = buildFutureLayout(cleanBase, curToggles);
+        set({
+          realSnapshot: cleanBase,
+          ...derived,
+          loaded: true,
+        });
+      } else {
+        set({
+          ...cleanBase,
+          realSnapshot: null,
+          loaded: true,
+        });
+      }
       return;
     }
 
@@ -339,6 +479,10 @@ const createLayoutStore = () =>
   },
 
   setEditMode: (on) => {
+    // Entering Edit Rooms automatically restores the real physical layout first so Inspo items are never saved!
+    if (on && hasAnyInspoToggle(get().inspoToggles)) {
+      get().setInspoPreset('off');
+    }
     if (typeof window !== 'undefined') {
       sessionStorage.setItem(SS_EDIT_MODE_KEY, on ? '1' : '0');
     }
@@ -669,12 +813,42 @@ const createLayoutStore = () =>
 }));
 
 type LayoutStoreHook = ReturnType<typeof createLayoutStore>;
-const LAYOUT_STORE_GLOBAL_KEY = '__storybook_layout_store__';
+const LAYOUT_STORE_GLOBAL_KEY = '__storybook_layout_store_v2__';
+const LEGACY_LAYOUT_STORE_KEY = '__storybook_layout_store__';
 const globalLayoutScope = globalThis as typeof globalThis & {
   [LAYOUT_STORE_GLOBAL_KEY]?: LayoutStoreHook;
+  [LEGACY_LAYOUT_STORE_KEY]?: LayoutStoreHook;
 };
-export const useLayoutStore: LayoutStoreHook =
-  (globalLayoutScope[LAYOUT_STORE_GLOBAL_KEY] ??= createLayoutStore());
+
+function resolveOrUpgradeLayoutStore(): LayoutStoreHook {
+  const existing = globalLayoutScope[LAYOUT_STORE_GLOBAL_KEY];
+  if (existing && typeof existing.getState().setInspoPreset === 'function') {
+    return existing;
+  }
+  const fresh = createLayoutStore();
+  const legacy = existing || globalLayoutScope[LEGACY_LAYOUT_STORE_KEY];
+  if (legacy) {
+    const prev = legacy.getState();
+    if (prev?.loaded) {
+      fresh.setState({
+        loaded: prev.loaded,
+        editMode: prev.editMode,
+        activeFloor: prev.activeFloor,
+        fullWallsInEdit: prev.fullWallsInEdit,
+        topDownPlan: prev.topDownPlan,
+        snapStep: prev.snapStep,
+        rooms: prev.rooms,
+        items: prev.items,
+        hangingStrands: prev.hangingStrands,
+        devicePositions: prev.devicePositions,
+      });
+    }
+  }
+  globalLayoutScope[LAYOUT_STORE_GLOBAL_KEY] = fresh;
+  return fresh;
+}
+
+export const useLayoutStore: LayoutStoreHook = resolveOrUpgradeLayoutStore();
 
 if (typeof window !== 'undefined') {
   queueMicrotask(() => {

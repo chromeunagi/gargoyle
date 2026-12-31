@@ -24,7 +24,9 @@ export const App: React.FC = () => {
     }
     const checkForUpdate = async () => {
       try {
-        const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+        const res = await fetch(`/local/storybook/version.json?t=${Date.now()}`, {
+          cache: 'no-store',
+        });
         if (!res.ok) return;
         const data = (await res.json()) as { build?: string };
         if (
@@ -43,8 +45,17 @@ export const App: React.FC = () => {
     const onVis = () => {
       if (document.visibilityState === 'visible') void checkForUpdate();
     };
+    const onFocus = () => void checkForUpdate();
+    const pollId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void checkForUpdate();
+    }, 30_000);
     document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(pollId);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
 
   return (

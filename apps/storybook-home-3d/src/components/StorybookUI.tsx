@@ -54,6 +54,11 @@ import {
   type DrivewayLineup,
 } from '../store/useHomeStore';
 import { useLayoutStore } from '../store/useLayoutStore';
+import {
+  INSPO_PRESET_TOGGLES,
+  hasAnyInspoToggle,
+  type InspoToggles,
+} from '../data/futureLayout';
 import { resolveWeatherMood } from '../utils/weatherMood';
 import { WeatherForecastModal } from './WeatherForecastModal';
 import { DoorbellSnapshotModal } from './DoorbellSnapshotModal';
@@ -107,9 +112,10 @@ function formatLiveDrivewayLabel(rawJson?: string): { pill: string; detail: stri
   }
 }
 
-const FLOOR_PRESETS: { id: CameraFocusPreset; label: string; sub: string }[] = [
+  const FLOOR_PRESETS: { id: CameraFocusPreset; label: string; sub: string }[] = [
   { id: 'all', label: 'Whole Property', sub: 'Full Driveway & Yard' },
   { id: 'front', label: 'Front & Driveway', sub: 'Pergola, Star & Cars' },
+  { id: 'roofdeck', label: 'Bay Roof Terrace', sub: "Y=16' Pergola & Firepit" },
   { id: 'decks', label: 'Backyard & Patio', sub: "Hot Tub & 30'×25' Yard" },
   { id: 'floor3', label: 'L3 • Upstairs', sub: 'Bedroom, Office, Bath' },
   { id: 'floor2', label: 'L2 • Main Floor', sub: 'Living, Kitchen, Dog Rm' },
@@ -189,11 +195,16 @@ export const StorybookUI: React.FC = () => {
   const [guardConfirmId, setGuardConfirmId] = useState<string | null>(null);
   const [doorbellModalOpen, setDoorbellModalOpen] = useState(false);
   const [doorbellPreferredFrame, setDoorbellPreferredFrame] = useState<'1' | '2' | null>(null);
+  const [inspoModalOpen, setInspoModalOpen] = useState(false);
+  const secretTapCountRef = useRef<{ count: number; timer: number | null }>({
+    count: 0,
+    timer: null,
+  });
 
   // Mobile (< 768px) 4-Tab Thumb Dock + 2-level progressive disclosure state
   type MobileDockTab = 'views' | 'control' | 'scenes' | 'more';
   type MobileControlGroup = 'lights' | 'security' | 'cameras' | 'vac_media';
-  type MobileMoreGroup = 'cars' | 'life' | 'system';
+  type MobileMoreGroup = 'cars' | 'life' | 'system' | 'inspo';
   const [mobileTab, setMobileTab] = useState<MobileDockTab | null>(null);
   const [mobileControlGroup, setMobileControlGroup] = useState<MobileControlGroup | null>(null);
   const [mobileMoreGroup, setMobileMoreGroup] = useState<MobileMoreGroup | null>(null);
@@ -409,6 +420,260 @@ export const StorybookUI: React.FC = () => {
   const selectedDevice = SMART_DEVICES.find((d) => d.id === selectedDeviceId) || null;
   const layoutItems = useLayoutStore((s) => s.items);
   const updateLayoutItem = useLayoutStore((s) => s.updateItem);
+  const inspoPreset = useLayoutStore((s) => s.inspoPreset) ?? 'off';
+  const inspoToggles = useLayoutStore((s) => s.inspoToggles) ?? INSPO_PRESET_TOGGLES.off;
+  const setInspoPreset = useLayoutStore((s) => s.setInspoPreset);
+  const toggleInspoModule = useLayoutStore((s) => s.toggleInspoModule);
+  const inspoActive = hasAnyInspoToggle(inspoToggles);
+  const inspoParentGroupRef = useRef<'life' | 'system'>('system');
+
+  const handleSecretHouseIconTap = () => {
+    if (secretTapCountRef.current.timer !== null) {
+      window.clearTimeout(secretTapCountRef.current.timer);
+    }
+    secretTapCountRef.current.count += 1;
+    if (secretTapCountRef.current.count >= 3) {
+      secretTapCountRef.current.count = 0;
+      setInspoModalOpen(true);
+      return;
+    }
+    secretTapCountRef.current.timer = window.setTimeout(() => {
+      secretTapCountRef.current.count = 0;
+    }, 900);
+  };
+
+  const INSPO_MODULES: {
+    key: keyof InspoToggles;
+    title: string;
+    badge: string;
+    desc: string;
+    jumpPreset: CameraFocusPreset;
+  }[] = [
+    {
+      key: 'steppedL3AndRoofDeck',
+      title: 'Stepped L3 (3BR/2BA) + Bay Roof Deck',
+      badge: '+278 sf • 0.71 FAR',
+      desc: "2 kids' rooms + primary en-suite + WashTower & 283 sf walk-out Y=16' SF Bay roof terrace",
+      jumpPreset: 'roofdeck',
+    },
+    {
+      key: 'openPeninsulaKitchen',
+      title: "Open 9' Peninsula Kitchen + Clerestory",
+      badge: 'L2 Great Rm',
+      desc: 'Removes boxed x=-0.5 wall for walnut waterfall peninsula, 3 oak stools & West transom',
+      jumpPreset: 'floor2',
+    },
+    {
+      key: 'garageInteriorStair',
+      title: 'Dry Garage-to-Foyer Stair + NACS',
+      badge: '12 Steps + EV',
+      desc: 'Enclosed indoor oak stair tucked below garage J-tracks + Rivian wall charger',
+      jumpPreset: 'floor1',
+    },
+    {
+      key: 'gardenPlayroomAndWfh',
+      title: 'Garden Playroom + Quiet WFH Studio',
+      badge: "8.2' Sliders",
+      desc: 'Double glass pocket playroom/den, dual-desk WFH studio in Guest Rm & built-in laundry',
+      jumpPreset: 'floor2',
+    },
+  ];
+
+  const renderInspoControlsBody = (onNavigate?: () => void) => {
+    const estGla = 1650 + (inspoToggles.steppedL3AndRoofDeck ? 278 : 0);
+    const estFar = (estGla / 2700).toFixed(2);
+    const bedBath = inspoToggles.steppedL3AndRoofDeck ? '4BR / 3BA' : '3BR / 2BA';
+
+    return (
+      <div className="space-y-3 text-xs">
+        {/* Live Brisbane Zoning & Square-Footage Telemetry Banner */}
+        <div className="p-2.5 rounded-xl bg-[#eef4f8] border-[1.5px] border-[#2b221c] flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[#3b5d78]">
+              Brisbane R-1 Envelope Check (2,700 sf Lot)
+            </div>
+            <div className="font-bold text-[#2b221c] mt-0.5">
+              {estGla.toLocaleString()} sq ft GLA • {bedBath}
+              {inspoToggles.steppedL3AndRoofDeck ? ' + 283 sf Bay Roof Deck' : ''}
+            </div>
+          </div>
+          <div className="text-right font-mono-tech text-[10px]">
+            <div className="px-2 py-0.5 rounded-full bg-[#d5eadb] border border-[#2b221c] font-bold text-[#225432]">
+              FAR {estFar} ≤ 0.72
+            </div>
+            <div className="text-[#52606d] mt-0.5">
+              {inspoToggles.steppedL3AndRoofDeck ? "Deck Rail 19.3' < 30' Cap" : 'Within Existing Shell'}
+            </div>
+          </div>
+        </div>
+
+        {/* 3 Instant Architectural Presets */}
+        <div className="space-y-1.5">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#6e5d4f]">
+            Concept Presets (Never Overwrites Real Layout)
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(
+              [
+                {
+                  id: 'off',
+                  title: 'Current Home',
+                  sub: 'Live 1,650 sf',
+                },
+                {
+                  id: 'phase1',
+                  title: 'Phase 1 Flow',
+                  sub: 'Kitchen + Stair',
+                },
+                {
+                  id: 'forever',
+                  title: 'Forever Home',
+                  sub: '2 Kids + Roof Deck',
+                },
+              ] as const
+            ).map((p) => {
+              const active = inspoPreset === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    setInspoPreset(p.id);
+                    if (p.id === 'forever') {
+                      setFocusPreset('all', { preserveOrbit: true });
+                    } else if (p.id === 'phase1') {
+                      setFocusPreset('floor2', { preserveOrbit: true });
+                    } else if (focusPreset === 'roofdeck') {
+                      setFocusPreset('all', { preserveOrbit: true });
+                    }
+                  }}
+                  className={`p-2 rounded-xl border-[1.5px] border-[#2b221c] text-left cursor-pointer transition ${
+                    active
+                      ? 'bg-[#2b221c] text-[#fffdf7] shadow-[2px_2px_0px_#d9653b]'
+                      : 'bg-[#f8f0df] hover:bg-[#efe3ca] text-[#2b221c] shadow-[1.5px_1.5px_0px_#2b221c]'
+                  }`}
+                >
+                  <div className="font-bold text-[11.5px] leading-tight">{p.title}</div>
+                  <div
+                    className={`text-[9.5px] mt-0.5 ${
+                      active ? 'text-[#f4b942]' : 'text-[#6e5d4f]'
+                    }`}
+                  >
+                    {p.sub}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Mix-and-Match Remodel Modules */}
+        <div className="space-y-1.5">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#6e5d4f]">
+            Mix &amp; Match Architectural Modules
+          </div>
+          <div className="space-y-1.5">
+            {INSPO_MODULES.map((mod) => {
+              const on = inspoToggles[mod.key];
+              return (
+                <div
+                  key={mod.key}
+                  className={`p-2.5 rounded-xl border-[1.5px] transition ${
+                    on
+                      ? 'bg-[#fdf3dc] border-[#2b221c] shadow-[1.5px_1.5px_0px_#2b221c]'
+                      : 'bg-[#f8f0df]/75 border-[#2b221c]/40'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleInspoModule(mod.key)}
+                      className="flex-1 text-left cursor-pointer"
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold text-[12px] text-[#2b221c]">{mod.title}</span>
+                        <span className="px-1.5 py-0.5 rounded-md bg-[#efe3ca] border border-[#2b221c]/40 font-mono-tech text-[9.5px] font-bold text-[#4e3f33]">
+                          {mod.badge}
+                        </span>
+                      </div>
+                      <div className="text-[10.5px] text-[#6e5d4f] leading-snug mt-0.5">
+                        {mod.desc}
+                      </div>
+                    </button>
+
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleInspoModule(mod.key)}
+                        className={`px-2.5 py-1 rounded-full font-mono-tech text-[10px] font-bold border border-[#2b221c] cursor-pointer ${
+                          on ? 'bg-[#d9653b] text-white' : 'bg-[#fffdf7] text-[#6e5d4f]'
+                        }`}
+                      >
+                        {on ? 'ON' : 'OFF'}
+                      </button>
+                      {on && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFocusPreset(mod.jumpPreset);
+                            onNavigate?.();
+                          }}
+                          className="text-[10px] font-bold text-[#3b5d78] underline cursor-pointer"
+                        >
+                          Fly here →
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 1-Tap Camera Tour Bar when Inspo is Active */}
+        {inspoActive && (
+          <div className="pt-1.5 border-t border-[#2b221c]/20 space-y-1.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[#6e5d4f]">
+              Quick 3D Remodel Camera Tour
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ...(inspoToggles.steppedL3AndRoofDeck
+                    ? ([
+                        { id: 'roofdeck', label: '✦ Bay Roof Deck' },
+                        { id: 'floor3', label: '3BR Upstairs' },
+                      ] as const)
+                    : []),
+                  { id: 'front', label: 'Curb Appeal' },
+                  { id: 'floor2', label: 'Open Kitchen & Den' },
+                  { id: 'floor1', label: 'Garage Stair & EV' },
+                  { id: 'all', label: 'Whole Property' },
+                ] as { id: CameraFocusPreset; label: string }[]
+              ).map((cam) => (
+                <button
+                  key={cam.id}
+                  type="button"
+                  onClick={() => {
+                    setFocusPreset(cam.id);
+                    onNavigate?.();
+                  }}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border border-[#2b221c] cursor-pointer ${
+                    focusPreset === cam.id
+                      ? 'bg-[#2b221c] text-[#fffdf7]'
+                      : 'bg-[#fffdf7] hover:bg-[#efe3ca] text-[#2b221c]'
+                  }`}
+                >
+                  {cam.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
   const vacPositions = useHomeStore((s) => s.vacPositions);
   const selectedEntity = selectedDevice
     ? entities[selectedDevice.id] || { state: 'unknown', attributes: {} }
@@ -1397,12 +1662,19 @@ export const StorybookUI: React.FC = () => {
       }}
     >
       {/* ================= DESKTOP / TABLET (>= md) TOP STORYBOOK EDITORIAL MASTHEAD ================= */}
-      <div className="hidden md:flex flex-wrap items-start justify-between gap-2.5">
+      <div className="hidden md:flex relative z-40 flex-wrap items-start justify-between gap-2.5">
         {/* Title & Live House Vitals */}
         <div className="pointer-events-auto storybook-card rounded-2xl px-3 sm:px-4 py-1.5 sm:py-2.5 flex flex-wrap items-center gap-2.5 sm:gap-3.5">
           <div>
             <div className="flex items-center gap-1.5 sm:gap-2">
-              <Home className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#d9653b]" />
+              <button
+                type="button"
+                onClick={handleSecretHouseIconTap}
+                className="cursor-pointer p-0.5 -m-0.5 rounded-md hover:bg-[#efe3ca]/60 transition"
+                title="480 Sierra Point (Triple-tap for Inspo / Future Lab)"
+              >
+                <Home className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#d9653b]" />
+              </button>
               <h1 className="font-serif-display text-sm sm:text-lg font-bold tracking-tight leading-none">
                 480 Sierra Point
               </h1>
@@ -1562,7 +1834,7 @@ export const StorybookUI: React.FC = () => {
             </button>
 
             {toolsMenuOpen && (
-              <div className="storybook-card rounded-2xl p-3 w-68 absolute right-0 mt-2 z-50 space-y-3 text-xs">
+              <div className="storybook-card rounded-2xl p-3 w-72 max-h-[calc(100dvh-5.5rem)] overflow-y-auto absolute right-0 mt-2 z-50 space-y-3 text-xs">
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-[#6e5d4f]">
@@ -1696,6 +1968,41 @@ export const StorybookUI: React.FC = () => {
                       {connectionMode}
                     </span>
                   </button>
+
+                  {/* Secret Options Entry: Inspo / Future Remodel Lab */}
+                  <div className="pt-1.5 mt-1 border-t border-dashed border-[#2b221c]/25">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        setInspoModalOpen(true);
+                      }}
+                      className={`w-full px-2.5 py-1.5 rounded-xl border font-semibold flex items-center justify-between cursor-pointer transition ${
+                        inspoActive
+                          ? 'bg-[#2b221c] text-[#fffdf7] border-[#2b221c] shadow-[1.5px_1.5px_0px_#d9653b]'
+                          : 'bg-[#f8f0df]/70 hover:bg-[#efe3ca] border-[#2b221c]/45 text-[#4e3f33]'
+                      }`}
+                      title="Secret Architectural Concept Lab: Preview Forever Home 4BR/3BA + Bay-View Rooftop Deck"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Sparkles
+                          className={`w-3.5 h-3.5 ${
+                            inspoActive ? 'text-[#f4b942]' : 'text-[#3b5d78]'
+                          }`}
+                        />
+                        <span>Inspo / Future</span>
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full font-mono-tech text-[9.5px] font-bold ${
+                          inspoActive
+                            ? 'bg-[#d9653b] text-white'
+                            : 'bg-[#efe3ca] text-[#6e5d4f]'
+                        }`}
+                      >
+                        {inspoActive ? 'ACTIVE' : 'LAB'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -1723,7 +2030,12 @@ export const StorybookUI: React.FC = () => {
               <div className="text-[10px] font-bold uppercase tracking-wider text-[#6e5d4f] px-1.5 pb-0.5">
                 Exterior Angles
               </div>
-              {FLOOR_PRESETS.filter((fp) => fp.id === 'front' || fp.id === 'decks').map((fp) => {
+              {FLOOR_PRESETS.filter(
+                (fp) =>
+                  fp.id === 'front' ||
+                  fp.id === 'decks' ||
+                  (fp.id === 'roofdeck' && inspoToggles.steppedL3AndRoofDeck)
+              ).map((fp) => {
                 const active = focusPreset === fp.id;
                 return (
                   <button
@@ -2075,6 +2387,7 @@ export const StorybookUI: React.FC = () => {
           cars: 'Driveway Cars',
           life: '3D Pin Layers',
           system: 'Edit & System',
+          inspo: 'Inspo / Future Lab',
         };
 
         return (
@@ -2853,7 +3166,7 @@ export const StorybookUI: React.FC = () => {
                               <div>
                                 <div className="font-bold text-[13px]">Edit &amp; System</div>
                                 <div className="text-[10px] text-[#6e5d4f] truncate">
-                                  Rooms, HA &amp; Log
+                                  Rooms, HA &amp; Inspo
                                 </div>
                               </div>
                             </button>
@@ -2952,7 +3265,46 @@ export const StorybookUI: React.FC = () => {
                                 </button>
                               );
                             })}
+
+                            {/* Also right inside Mobile "3D Pin Layers" (matching Desktop "Layers & Tools")! */}
+                            <div className="pt-1.5 mt-1 border-t border-dashed border-[#2b221c]/25">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  inspoParentGroupRef.current = 'life';
+                                  setMobileMoreGroup('inspo');
+                                }}
+                                className={`w-full min-h-[44px] px-3 py-2 rounded-xl border-[1.5px] border-[#2b221c] font-bold flex items-center justify-between cursor-pointer ${
+                                  inspoActive
+                                    ? 'bg-[#2b221c] text-[#fffdf7] shadow-[1.5px_1.5px_0px_#d9653b]'
+                                    : 'bg-[#eef4f8] text-[#2b221c]'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2">
+                                  <Sparkles
+                                    className={`w-4 h-4 ${
+                                      inspoActive ? 'text-[#f4b942]' : 'text-[#3b5d78]'
+                                    }`}
+                                  />
+                                  <span>Inspo / Future</span>
+                                </span>
+                                <span className="flex items-center gap-1">
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded-full font-mono-tech text-[9.5px] font-bold ${
+                                      inspoActive
+                                        ? 'bg-[#d9653b] text-white'
+                                        : 'bg-[#fffdf7] text-[#3b5d78] border border-[#2b221c]/30'
+                                    }`}
+                                  >
+                                    {inspoActive ? 'ACTIVE' : 'LAB'}
+                                  </span>
+                                  <ChevronRight className="w-4 h-4" />
+                                </span>
+                              </button>
+                            </div>
                           </div>
+                        ) : mobileMoreGroup === 'inspo' ? (
+                          renderInspoControlsBody(() => setMobileTab(null))
                         ) : (
                           /* mobileMoreGroup === 'system' */
                           <div className="space-y-2">
@@ -2983,6 +3335,49 @@ export const StorybookUI: React.FC = () => {
                               </span>
                               <span className="font-mono-tech text-[10px] text-[#5b9269] uppercase">
                                 {connectionMode}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                inspoParentGroupRef.current = 'system';
+                                setMobileMoreGroup('inspo');
+                              }}
+                              className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border-[1.5px] border-[#2b221c] font-bold flex items-center justify-between cursor-pointer ${
+                                inspoActive
+                                  ? 'bg-[#2b221c] text-[#fffdf7] shadow-[2px_2px_0px_#d9653b]'
+                                  : 'bg-[#eef4f8] text-[#2b221c] shadow-[2px_2px_0px_#2b221c]'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2">
+                                <Sparkles
+                                  className={`w-4 h-4 ${
+                                    inspoActive ? 'text-[#f4b942]' : 'text-[#3b5d78]'
+                                  }`}
+                                />
+                                <span className="text-left">
+                                  <span className="block leading-tight">Inspo / Future</span>
+                                  <span
+                                    className={`block text-[10px] font-normal ${
+                                      inspoActive ? 'text-[#e6cfb0]' : 'text-[#52606d]'
+                                    }`}
+                                  >
+                                    4BR/3BA + Bay Roof Terrace Lab
+                                  </span>
+                                </span>
+                              </span>
+                              <span className="flex items-center gap-1">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded-full font-mono-tech text-[9.5px] font-bold ${
+                                    inspoActive
+                                      ? 'bg-[#d9653b] text-white'
+                                      : 'bg-[#fffdf7] text-[#3b5d78] border border-[#2b221c]/30'
+                                  }`}
+                                >
+                                  {inspoActive ? 'ACTIVE' : 'SECRET'}
+                                </span>
+                                <ChevronRight className="w-4 h-4" />
                               </span>
                             </button>
 
@@ -3024,7 +3419,9 @@ export const StorybookUI: React.FC = () => {
                             if (selectedDevice) selectDevice(null);
                             else setMobileControlGroup(null);
                           } else if (mobileTab === 'more') {
-                            setMobileMoreGroup(null);
+                            setMobileMoreGroup(
+                              mobileMoreGroup === 'inspo' ? inspoParentGroupRef.current : null
+                            );
                           }
                         }}
                         className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-[#efe3ca] active:bg-[#e5d5b5] border border-[#2b221c] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
@@ -3037,6 +3434,10 @@ export const StorybookUI: React.FC = () => {
                                 ? `Back to ${controlGroupTitle[mobileControlGroup]}`
                                 : 'Back to Categories'
                               : 'Back to 4 Categories'
+                            : mobileMoreGroup === 'inspo'
+                            ? inspoParentGroupRef.current === 'life'
+                              ? 'Back to 3D Pin Layers'
+                              : 'Back to Edit & System'
                             : 'Back to 4 Menus'}
                         </span>
                       </button>
@@ -3337,6 +3738,157 @@ export const StorybookUI: React.FC = () => {
           </div>
         </div>
       )}
+      {/* ================= FLOATING INSPO / FUTURE ACTIVE CONCEPT PILL ================= */}
+      {inspoActive && !inspoModalOpen && (
+        <div className="pointer-events-auto fixed top-14 md:top-16 left-1/2 -translate-x-1/2 z-40 max-w-[94vw]">
+          <div className="storybook-card rounded-full px-2.5 sm:px-3.5 py-1.5 flex items-center gap-2 bg-[#2b221c] text-[#fffdf7] border-[1.75px] border-[#2b221c] shadow-[2.5px_2.5px_0px_#d9653b] text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                  setMobileMoreGroup('inspo');
+                  setMobileTab('more');
+                } else {
+                  setInspoModalOpen(true);
+                }
+              }}
+              className="flex items-center gap-1.5 font-bold cursor-pointer truncate"
+              title="Customize Inspo / Future architectural modules"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#f4b942] shrink-0" />
+              <span className="truncate">
+                Inspo:{' '}
+                {inspoPreset === 'forever'
+                  ? 'Forever Home (4BR/3BA + Roof Deck)'
+                  : inspoPreset === 'phase1'
+                  ? 'Phase 1 (Peninsula + Garage Stair)'
+                  : 'Custom Concept'}
+              </span>
+            </button>
+
+            {inspoToggles.steppedL3AndRoofDeck && (
+              <button
+                type="button"
+                onClick={() =>
+                  setFocusPreset(focusPreset === 'roofdeck' ? 'all' : 'roofdeck')
+                }
+                className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-[#3b5d78] hover:brightness-110 text-white font-bold text-[10.5px] cursor-pointer shrink-0"
+              >
+                {focusPreset === 'roofdeck' ? 'Whole House' : 'Roof Deck'}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                  setMobileMoreGroup('inspo');
+                  setMobileTab('more');
+                } else {
+                  setInspoModalOpen(true);
+                }
+              }}
+              className="px-2 py-0.5 rounded-full bg-[#efe3ca] text-[#2b221c] font-bold text-[10.5px] cursor-pointer shrink-0"
+            >
+              Modules
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setInspoPreset('off');
+                if (focusPreset === 'roofdeck') {
+                  setFocusPreset('all', { preserveOrbit: true });
+                }
+              }}
+              className="px-2 py-0.5 rounded-full bg-[#d9653b] hover:brightness-105 text-white font-bold text-[10.5px] cursor-pointer shrink-0"
+              title="Exit Inspo preview and return to your real saved house"
+            >
+              Real House ✕
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ================= SECRET INSPO / FUTURE ARCHITECTURAL STUDIO MODAL (DESKTOP / TABLET) ================= */}
+      {inspoModalOpen && (
+        <div
+          onClick={() => setInspoModalOpen(false)}
+          className="pointer-events-auto fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="storybook-card rounded-3xl max-w-lg w-full max-h-[86dvh] flex flex-col overflow-hidden shadow-[4px_4px_0px_#2b221c]"
+          >
+            <div className="px-4 py-3 bg-[#2b221c] text-[#fffdf7] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-xl bg-[#d9653b] border border-[#fffdf7]/30 flex items-center justify-center">
+                  <Sparkles className="w-4 h-4 text-white" />
+                </span>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-serif-display text-base font-bold leading-none">
+                      Inspo / Future • 480 Sierra Point
+                    </h3>
+                    <span className="px-1.5 py-0.5 rounded-md bg-[#3b5d78] font-mono-tech text-[9.5px] font-bold">
+                      SECRET LAB
+                    </span>
+                  </div>
+                  <div className="text-[10.5px] text-[#e6cfb0] mt-0.5">
+                    Live 3D architectural concepts • Your real house layout stays 100% untouched
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspoModalOpen(false)}
+                className="p-1.5 rounded-xl hover:bg-white/15 text-[#fffdf7] cursor-pointer"
+                aria-label="Close Inspo Lab"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto">{renderInspoControlsBody(() => setInspoModalOpen(false))}</div>
+
+            <div className="px-4 py-2.5 bg-[#f7edd9] border-t-[1.5px] border-[#2b221c] flex items-center justify-between gap-2 text-xs">
+              {inspoActive ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInspoPreset('off');
+                    if (focusPreset === 'roofdeck') {
+                      setFocusPreset('all', { preserveOrbit: true });
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-[#fffdf7] hover:bg-[#efe3ca] border border-[#2b221c] font-bold cursor-pointer"
+                >
+                  Reset to Real House
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInspoPreset('forever');
+                    setFocusPreset('all', { preserveOrbit: true });
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-[#d9653b] text-white border-[1.5px] border-[#2b221c] shadow-[2px_2px_0px_#2b221c] font-bold cursor-pointer"
+                >
+                  ✦ Launch Forever Home + Roof Deck
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setInspoModalOpen(false)}
+                className="px-4 py-1.5 rounded-xl bg-[#2b221c] text-[#fffdf7] font-bold cursor-pointer"
+              >
+                Explore in 3D
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Live Weather Forecast Sheet / Modal */}
       <WeatherForecastModal />
       {/* Full-Size Front Doorbell Snapshot Lightbox */}

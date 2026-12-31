@@ -991,6 +991,7 @@ const DeviceSignalNode: React.FC<{
           (!isFrontExteriorDevice || device.id === 'lock.entry_way_encode_plus')
         );
       case 'floor3':
+      case 'roofdeck':
         return device.floor === 3;
       case 'all':
       default:

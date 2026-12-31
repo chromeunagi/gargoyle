@@ -21,6 +21,7 @@ const PRESET_VIEWS: Record<
   floor2: { pos: [42, 36, 46], target: [0, 9, -8], zoom: 13.2 },
   floor1: { pos: [36, 26, 60], target: [1, 3.5, 27], zoom: 15.2 },
   decks: { pos: [-42, 34, -68], target: [0.5, 9.5, -35], zoom: 16.5 },
+  roofdeck: { pos: [30, 31, 56], target: [0.5, 17.5, 16.5], zoom: 20.5 },
 };
 
 const CameraRig: React.FC<{ controlsRef: React.RefObject<OrbitControlsImpl | null> }> = ({
@@ -34,6 +35,7 @@ const CameraRig: React.FC<{ controlsRef: React.RefObject<OrbitControlsImpl | nul
   const editMode = useLayoutStore((s) => s.editMode);
   const activeFloor = useLayoutStore((s) => s.activeFloor);
   const topDownPlan = useLayoutStore((s) => s.topDownPlan);
+  const steppedL3 = useLayoutStore((s) => Boolean(s.inspoToggles?.steppedL3AndRoofDeck));
 
   const { camera, size } = useThree();
   const animTimer = useRef(0);
@@ -63,7 +65,10 @@ const CameraRig: React.FC<{ controlsRef: React.RefObject<OrbitControlsImpl | nul
       return;
     }
 
-    const p = PRESET_VIEWS[focusPreset];
+    const p =
+      focusPreset === 'floor3' && steppedL3
+        ? { pos: [40, 38, 46] as [number, number, number], target: [0, 17, -1] as [number, number, number], zoom: 14.2 }
+        : PRESET_VIEWS[focusPreset];
     const targetY = p.target[1] + (exploded && focusPreset === 'all' ? 9 : 0);
     desiredTarget.current.set(p.target[0], targetY, p.target[2]);
 
@@ -105,6 +110,7 @@ const CameraRig: React.FC<{ controlsRef: React.RefObject<OrbitControlsImpl | nul
     editMode,
     activeFloor,
     topDownPlan,
+    steppedL3,
     viewportZoomScale,
   ]);
 

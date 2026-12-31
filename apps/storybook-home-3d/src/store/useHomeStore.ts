@@ -20,7 +20,14 @@ import type { WeatherForecastPoint } from '../utils/weatherMood';
 import type { SuggestedActionItem } from '../utils/suggestedActions';
 import { ROBOT_VAC_SLOTS, ROBOT_VAC_SOURCES } from '../utils/robotDocks';
 
-export type CameraFocusPreset = 'all' | 'front' | 'floor1' | 'floor2' | 'floor3' | 'decks';
+export type CameraFocusPreset =
+  | 'all'
+  | 'front'
+  | 'floor1'
+  | 'floor2'
+  | 'floor3'
+  | 'decks'
+  | 'roofdeck';
 export type DrivewayLineup =
   | 'live_ha'
   | 'street_3'
