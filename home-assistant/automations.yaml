@@ -369,7 +369,7 @@
               interruption-level: time-sensitive
             subtitle: Doorbell Pressed
             tag: front-door-alert
-            url: /?more-info-entity-id=camera.reolink_video_doorbell_poe_fluent
+            url: /storybook-3d/home?front_door_alert=1
           message: Checking who is at the door…
           title: Front Door
         note: 'Stage 1: instant push with frozen snapshot thumbnail and quick actions.'
@@ -490,7 +490,7 @@
                 sound: none
               subtitle: '{{ ai_summary.data.subtitle | default(''Doorbell Pressed'') | trim }}'
               tag: front-door-alert
-              url: /?more-info-entity-id=camera.reolink_video_doorbell_poe_fluent
+              url: /storybook-3d/home?front_door_alert=1
             message: '{{ ai_summary.data.summary | trim }}'
             title: Front Door
     default:
@@ -672,7 +672,8 @@
                 interruption-level: time-sensitive
               subtitle: '{{ ai_summary.data.subtitle | default(''Porch Activity'') | trim }}'
               tag: front-door-alert
-              url: /?more-info-entity-id=camera.reolink_video_doorbell_poe_fluent
+              url: /storybook-3d/home?front_door_alert={{ '2' if ai_summary.data.best_frame | default('first')
+                == 'second' else '1' }}
             message: '{{ ai_summary.data.summary | trim }}'
             title: Front Door
           note: Send push notification with AI subtitle/summary, cropped face thumbnail, and quick actions.
@@ -711,7 +712,7 @@
                 interruption-level: time-sensitive
               subtitle: Person Detected
               tag: front-door-alert
-              url: /?more-info-entity-id=camera.reolink_video_doorbell_poe_fluent
+              url: /storybook-3d/home?front_door_alert=1
             message: Person detected at the front door.
             title: Front Door
           note: Fallback notification if Gemini AI task fails so security alerts are never dropped.

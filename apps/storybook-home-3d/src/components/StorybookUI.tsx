@@ -40,6 +40,7 @@ import {
   Thermometer,
   Blinds,
   Clock,
+  Maximize2,
 } from 'lucide-react';
 import {
   RIVIAN_DEVICE_ID,
@@ -55,6 +56,7 @@ import {
 import { useLayoutStore } from '../store/useLayoutStore';
 import { resolveWeatherMood } from '../utils/weatherMood';
 import { WeatherForecastModal } from './WeatherForecastModal';
+import { DoorbellSnapshotModal } from './DoorbellSnapshotModal';
 import { computeSuggestedActions, type SuggestedActionItem } from '../utils/suggestedActions';
 import { resolveDockAssignments } from '../utils/robotDocks';
 
@@ -185,6 +187,8 @@ export const StorybookUI: React.FC = () => {
   const [urlInput, setUrlInput] = useState(haUrl);
   const [tokenInput, setTokenInput] = useState(haToken);
   const [guardConfirmId, setGuardConfirmId] = useState<string | null>(null);
+  const [doorbellModalOpen, setDoorbellModalOpen] = useState(false);
+  const [doorbellPreferredFrame, setDoorbellPreferredFrame] = useState<'1' | '2' | null>(null);
 
   // Mobile (< 768px) 4-Tab Thumb Dock + 2-level progressive disclosure state
   type MobileDockTab = 'views' | 'control' | 'scenes' | 'more';
@@ -427,6 +431,68 @@ export const StorybookUI: React.FC = () => {
     };
     window.addEventListener('storybook-canvas-missed', onCanvasMissed);
     return () => window.removeEventListener('storybook-canvas-missed', onCanvasMissed);
+  }, []);
+
+  // Auto-open Full-Size Front Door Snapshot Lightbox when launched from an iOS doorbell notification
+  // (?front_door_alert=1 or ?front_door_alert=2 on either the iframe or its same-origin HA parent).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const consumeAlertParam = (win: Window): boolean => {
+      try {
+        const sp = new URLSearchParams(win.location.search);
+        const flag = sp.get('front_door_alert');
+        if (!flag) return false;
+        setDoorbellPreferredFrame(flag === '2' ? '2' : flag === '1' ? '1' : null);
+        setDoorbellModalOpen(true);
+        sp.delete('front_door_alert');
+        const nextQuery = sp.toString();
+        const nextUrl = `${win.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${win.location.hash}`;
+        win.history.replaceState(win.history.state, '', nextUrl);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    const checkAllWindows = () => {
+      if (consumeAlertParam(window)) return;
+      if (window.parent && window.parent !== window) {
+        consumeAlertParam(window.parent);
+      }
+    };
+
+    checkAllWindows();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') checkAllWindows();
+    };
+    window.addEventListener('focus', checkAllWindows);
+    document.addEventListener('visibilitychange', onVis);
+
+    let parentAttached = false;
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.addEventListener('popstate', checkAllWindows);
+        window.parent.addEventListener('location-changed', checkAllWindows);
+        window.parent.addEventListener('focus', checkAllWindows);
+        parentAttached = true;
+      }
+    } catch {
+      // Cross-origin parent (dev proxy) — ignore
+    }
+
+    return () => {
+      window.removeEventListener('focus', checkAllWindows);
+      document.removeEventListener('visibilitychange', onVis);
+      if (parentAttached) {
+        try {
+          window.parent.removeEventListener('popstate', checkAllWindows);
+          window.parent.removeEventListener('location-changed', checkAllWindows);
+          window.parent.removeEventListener('focus', checkAllWindows);
+        } catch {
+          // ignore
+        }
+      }
+    };
   }, []);
 
   const activeLightsCount = SMART_DEVICES.filter(
@@ -854,7 +920,21 @@ export const StorybookUI: React.FC = () => {
         {/* Camera Stream & AI Sensor Viewfinder */}
         {selectedDevice.domain === 'camera' && (
           <div className="space-y-2.5">
-            <div className="rounded-xl overflow-hidden border-[1.5px] border-[#2b221c] bg-[#2c2520] text-[#fffdf7] relative aspect-video flex flex-col justify-between p-2.5">
+            <div
+              onClick={
+                selectedDevice.id === 'camera.reolink_video_doorbell_poe_fluent'
+                  ? () => {
+                      setDoorbellPreferredFrame(null);
+                      setDoorbellModalOpen(true);
+                    }
+                  : undefined
+              }
+              className={`rounded-xl overflow-hidden border-[1.5px] border-[#2b221c] bg-[#2c2520] text-[#fffdf7] relative aspect-video flex flex-col justify-between p-2.5 ${
+                selectedDevice.id === 'camera.reolink_video_doorbell_poe_fluent'
+                  ? 'cursor-pointer group'
+                  : ''
+              }`}
+            >
               {connectionMode === 'live' &&
               typeof selectedEntity.attributes.entity_picture === 'string' ? (
                 <img
@@ -877,7 +957,10 @@ export const StorybookUI: React.FC = () => {
                 </span>
                 {selectedDevice.floodlightEntityId && (
                   <button
-                    onClick={() => toggleDevice(selectedDevice.floodlightEntityId!)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleDevice(selectedDevice.floodlightEntityId!);
+                    }}
                     className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
                       entities[selectedDevice.floodlightEntityId]?.state === 'on'
                         ? 'bg-[#f4b942] text-[#2b221c]'
@@ -890,6 +973,18 @@ export const StorybookUI: React.FC = () => {
                 )}
               </div>
             </div>
+            {selectedDevice.id === 'camera.reolink_video_doorbell_poe_fluent' && (
+              <button
+                onClick={() => {
+                  setDoorbellPreferredFrame(null);
+                  setDoorbellModalOpen(true);
+                }}
+                className="w-full py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer bg-[#f8f0df] hover:bg-[#efe3ca] text-[#2b221c] border-[1.5px] border-[#2b221c] shadow-[2px_2px_0px_#2b221c]"
+              >
+                <Maximize2 className="w-3.5 h-3.5 text-[#d9653b]" />
+                <span>Full-Size Last Snapshot (2560×1920)</span>
+              </button>
+            )}
           </div>
         )}
 
@@ -3244,6 +3339,12 @@ export const StorybookUI: React.FC = () => {
       )}
       {/* Live Weather Forecast Sheet / Modal */}
       <WeatherForecastModal />
+      {/* Full-Size Front Doorbell Snapshot Lightbox */}
+      <DoorbellSnapshotModal
+        open={doorbellModalOpen}
+        onClose={() => setDoorbellModalOpen(false)}
+        preferredFrame={doorbellPreferredFrame}
+      />
     </div>
   );
 };
