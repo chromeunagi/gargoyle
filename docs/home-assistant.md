@@ -1,6 +1,6 @@
 # Home Assistant OS (VirtualBox on Apple Silicon)
 
-Home Assistant OS (HAOS) runs as a headless ARM64 VirtualBox VM on the Mac mini so it gets full Supervisor + Add-on support and its own LAN IP via bridged Ethernet.
+Home Assistant OS (HAOS) runs as a headless ARM64 VirtualBox VM on the Mac mini so it gets full Supervisor + App support and its own LAN IP via bridged Ethernet.
 
 ## VM Specification
 
@@ -42,8 +42,6 @@ chmod 644 ~/Library/LaunchAgents/com.homeassistant.vm.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.homeassistant.vm.plist
 ```
 
-The LaunchAgent is idempotent: at login it checks `VBoxManage list runningvms` and starts `"oraclelinux"` headlessly only if it isn't already running.
-
 Manual VM controls:
 
 ```bash
@@ -57,26 +55,50 @@ VBoxManage controlvm "oraclelinux" acpipowerbutton
 VBoxManage list runningvms
 ```
 
+## Remote HTTPS Access (Tailscale Serve)
+
+Remote access (including the iPhone Home Screen 3D app from cellular/away) runs through the official **Tailscale** HA App (`a0d7b954_tailscale`) with Let's Encrypt HTTPS via Tailscale Serve:
+
+1. Install the **Tailscale** App in Home Assistant and authenticate it to your tailnet (`boot: auto`, `watchdog: true`, `share_homeassistant: "serve"`).
+2. Enable **HTTPS Certificates** and **MagicDNS** in the Tailscale Admin Console.
+3. Configure Home Assistant's HTTP trusted proxies for local Tailscale reverse-proxying:
+   - **HA 2026.12+:** HTTP settings live in `.storage/http` (UI: **Settings → System → Network → Reverse Proxy**, or WS commands `http/config/configure` + `http/config/promote`) with `use_x_forwarded_for: true` and `trusted_proxies: ["127.0.0.1/32", "::1/128"]`.
+   - Do **not** duplicate an `http:` block in `configuration.yaml` on 2026.12+ once migrated.
+4. Access HA and the 3D app remotely at:
+   - Home Assistant: `https://homeassistant.tail8f2224.ts.net`
+   - Storybook 3D Home: `https://homeassistant.tail8f2224.ts.net/local/storybook/index.html`
+
+## Installed Apps, Integrations & Key Devices
+
+| Area | Integration / App | Key Entities / Notes |
+| :--- | :--- | :--- |
+| **Remote Access** | Tailscale App (`a0d7b954_tailscale`) | `share_homeassistant: serve` |
+| **File Deploy** | File editor App (`core_configurator`) | Used by `apps/storybook-home-3d/scripts/deploy-ha.mjs` |
+| **Zigbee** | Zigbee2MQTT (`45df7312_zigbee2mqtt`) + Mosquitto | Lamps including Innr AE 262 (`light.lamp_round_bedroom`, "Bedroom Lamp"), ThirdReality plugs, switches |
+| **Rivian R2 ("Slider")** | Rivian Unofficial (`bretterer/home-assistant-rivian`, HACS) | `sensor.driveway_slider_battery_state_of_charge`, `device_tracker.driveway_slider`, 141 entities. *(Cabin preheat requires pairing a future ESP32 Bluetooth Proxy as a phone key.)* |
+| **Bedroom Blinds** | Official Tuya integration via **Smart Life** app | Yoolax `BLE Gateway Pro` + `BLE Roller V2` → `cover.ble_roller_v2_curtain` ("Bedroom Blinds"). Note: Tuya blocks OEM QR login from the Yoolax Home app — keep paired in Smart Life. |
+| **Weather** | Met.no (`weather.forecast_home`) | Provides current state + live `hourly` (exact `in/hr` precip & cloud cover) and `daily` forecasts via `weather/subscribe_forecast`. |
+| **Driveway Fleet AI** | Google Generative AI (`ai_task.google_ai_driveway_lite`) | `script.scan_driveway_fleet` + `automation.driveway_fleet_detector` (Rivian arrival/departure trigger, 10m person cooldown, true 30m daytime / 2h overnight periodic cadence, 100/day circuit breaker). |
+| **Mac Mini Stack** | MQTT (`<mac-mini-ip>:1883`), Frigate (`:5000`), Cropper (`:8765`) | See [`docs/assist-llm-and-cameras.md`](assist-llm-and-cameras.md) and [`docs/frigate-and-faces.md`](frigate-and-faces.md). |
+
+## Custom Automations, Scripts & Helpers (Tracked in Git)
+
+Secret-free YAML exports of all custom HA logic live in [`home-assistant/`](../home-assistant/):
+- [`home-assistant/automations.yaml`](../home-assistant/automations.yaml) — 8 automations (Driveway Fleet Detector, Driveway Scans Midnight Reset, Bedroom Blinds Schedule, Front Doorbell AI Alert, Front Door Notification Actions, Sunset Lights, All Lights On/Off).
+- [`home-assistant/scripts.yaml`](../home-assistant/scripts.yaml) — 3 scripts (`scan_driveway_fleet`, `check_camera`, `web_search`).
+- [`home-assistant/helpers.yaml`](../home-assistant/helpers.yaml) — 12 custom helpers (driveway counter/cooldown/state, front door crop/cooldown, bedroom blinds stop limits & schedule toggles/times, garage switch).
+
 ## Backups & Restore (Not Stored in Git)
 
-The HAOS `.vmdk` (~13 GB) and Home Assistant `.storage/` credentials are excluded from this repository.
+The HAOS `.vmdk` (~13 GB) and Home Assistant `.storage/` credentials are excluded from Git.
 
-- **Recommended backup strategy:** Enable Home Assistant's built-in automatic backups (Settings → System → Backups) synced to Google Drive / iCloud / NAS, or copy a periodic `.tar` backup off the Mac mini.
+- **Automatic Backups:** Daily automatic full backups (including database & all Apps) are configured in Home Assistant (**Settings → System → Backups**), retaining recent copies locally.
+- **Off-VM Safety Copy:** Because local HA backups live inside the `.vmdk` virtual disk, periodically download a `.tar` snapshot + save your **Backup Emergency Kit** (encryption key) off-VM (e.g., to iCloud Drive or an external drive) — or add a Google Drive / NAS backup location in HA Backup settings.
 - **Restoring:** On first boot of a fresh HAOS image (`http://homeassistant.local:8123`), choose **Restore from Backup** on the onboarding screen and upload your latest `.tar` archive.
-
-## Integrations with the Mac Mini Stack
-
-When connecting Home Assistant to the Docker services running on the Mac mini, use the Mac mini's LAN IP (or hostname) rather than `localhost`:
-
-- **MQTT Integration:** Broker `<mac-mini-lan-ip>`, Port `1883` (anonymous auth enabled in `frigate/docker-compose.yml`).
-- **Frigate (HACS Integration):** URL `http://<mac-mini-lan-ip>:5000`.
-- **Google Gemini Assist, Reolink NVR & `ha-mcp`:** See [`docs/assist-llm-and-cameras.md`](assist-llm-and-cameras.md) for the Assist pipeline, `script.web_search`, `script.check_camera`, Reolink RLN8-410 entity mapping, iPhone Action Button setup, and Antigravity MCP config.
 
 ## Resetting a Forgotten Home Assistant Password
 
-Home Assistant stores user passwords as bcrypt hashes inside the VM, so plaintext passwords cannot be retrieved. To check usernames or reset a password:
-
-1. Open the VM console in **VirtualBox.app** (select `oraclelinux` → **Show**), or SSH into HAOS if the SSH add-on is enabled.
+1. Open the VM console in **VirtualBox.app** (select `oraclelinux` → **Show**), or SSH into HAOS.
 2. At the `ha >` prompt, run:
 
 ```text

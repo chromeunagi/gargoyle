@@ -1,6 +1,6 @@
 # Gargoyle Disaster Recovery / Fresh Install
 
-Follow this checklist to rebuild the full Mac mini stack (Home Assistant OS + Frigate NVR + Apple Neural Engine detector + Double Take / CodeProject.AI) from scratch.
+Follow this checklist to rebuild the full Mac mini stack (Home Assistant OS + Storybook 3D Home app + Snapshot Cropper + Frigate NVR + Apple Neural Engine detector + Double Take / CodeProject.AI) from scratch.
 
 See the topic guides in [`docs/`](docs/) for deeper configuration details.
 
@@ -8,7 +8,7 @@ See the topic guides in [`docs/`](docs/) for deeper configuration details.
 
 ## 1. Prerequisites (macOS on Apple Silicon)
 
-- **Homebrew** and **Python 3.11** (`brew install python@3.11`)
+- **Homebrew**, **Node.js 20+**, and **Python 3.11+** (`brew install node python@3.11`, plus `pip3 install pillow` for `ha-snapshot-cropper`)
 - **OrbStack** (preferred over Docker Desktop; enable *Start at login* in OrbStack settings so containers come back automatically after reboots)
 - **VirtualBox 7.2+ for Apple Silicon** (for Home Assistant OS)
 - **`FrigateDetector.app`** installed in `/Applications/` (Apple Silicon ZMQ ONNX detector — see [`docs/frigate-and-faces.md`](docs/frigate-and-faces.md))
@@ -19,23 +19,33 @@ See the topic guides in [`docs/`](docs/) for deeper configuration details.
 
 ```bash
 git clone https://github.com/chromeunagi/gargoyle.git ~/gargoyle
+
+# Frigate camera credentials
 cd ~/gargoyle/frigate
 cp .env.example .env
+
+# Storybook 3D Home HA deploy token
+cd ~/gargoyle/apps/storybook-home-3d
+cp .env.local.example .env.local
 ```
 
-Edit `~/gargoyle/frigate/.env` and set `FRIGATE_REOLINK_PASSWORD` to your real camera password (`.env` is gitignored).
+Edit both gitignored env files:
+- `~/gargoyle/frigate/.env` → set `FRIGATE_REOLINK_PASSWORD`.
+- `~/gargoyle/apps/storybook-home-3d/.env.local` → set `VITE_HA_TOKEN` to a Home Assistant Long-Lived Access Token (created once HA is online).
 
 ---
 
-## 3. Install the ONNX Model & Apple Neural Engine Daemon
+## 3. Install the ONNX Model & macOS LaunchAgents
 
 1. Place your YOLO ONNX model at `~/gargoyle/frigate/config/model_cache/yolo.onnx` (see [`docs/frigate-and-faces.md`](docs/frigate-and-faces.md)).
-2. Install and bootstrap the detector LaunchAgent:
+2. Install and bootstrap the `FrigateDetector` and `ha-snapshot-cropper` LaunchAgents:
 
 ```bash
 cp ~/gargoyle/daemons/com.gargoyle.frigatedetector.plist ~/Library/LaunchAgents/
-chmod 644 ~/Library/LaunchAgents/com.gargoyle.frigatedetector.plist
+cp ~/gargoyle/daemons/com.assistant.ha-snapshot-cropper.plist ~/Library/LaunchAgents/
+chmod 644 ~/Library/LaunchAgents/com.gargoyle.frigatedetector.plist ~/Library/LaunchAgents/com.assistant.ha-snapshot-cropper.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.gargoyle.frigatedetector.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.assistant.ha-snapshot-cropper.plist
 ```
 
 > **Important:** Do **not** also add `FrigateDetector.app` to macOS Login Items or leave it running manually in Terminal — a second copy will clash on TCP port `5555` and cause the LaunchAgent to crash-loop.
@@ -75,12 +85,25 @@ chmod 644 ~/Library/LaunchAgents/com.homeassistant.vm.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.homeassistant.vm.plist
 ```
 
-4. Wait ~60 seconds, then open `http://homeassistant.local:8123` and restore your latest Home Assistant backup (`.tar`).
-
-See [`docs/home-assistant.md`](docs/home-assistant.md) for VM specs, backup strategy, integrations, and password reset commands.
+4. Wait ~60 seconds, then open `http://homeassistant.local:8123` and **Restore from Backup** using your latest off-VM Home Assistant snapshot (`.tar`) + encryption key.
+   - If rebuilding without a `.tar` snapshot, use the exported YAML definitions in [`home-assistant/`](home-assistant/) (`automations.yaml`, `scripts.yaml`, `helpers.yaml`) and the integration notes in [`docs/home-assistant.md`](docs/home-assistant.md).
 
 ---
 
-## 6. Post-Install Verification
+## 6. Build & Deploy the Storybook 3D Home App
 
-Run the health check commands in [`docs/troubleshooting.md`](docs/troubleshooting.md) to verify Home Assistant (`:8123`), MQTT (`:1883`), Frigate (`:5000`), Double Take (`:3000`), CodeProject.AI (`:32168`), and `FrigateDetector` (`:5555`).
+Once Home Assistant is up and `apps/storybook-home-3d/.env.local` has a valid Long-Lived Access Token:
+
+```bash
+cd ~/gargoyle/apps/storybook-home-3d
+npm install
+npm run deploy:ha
+```
+
+This builds the static bundle (with inline base64 iOS 27 icon and `version.json` cache-buster) and uploads it into Home Assistant's `/config/www/storybook/` via the File editor app. Access it locally at `http://homeassistant.local:8123/local/storybook/index.html` or remotely over Tailscale HTTPS. See [`docs/storybook-3d-app.md`](docs/storybook-3d-app.md).
+
+---
+
+## 7. Post-Install Verification
+
+Run the health check commands in [`docs/troubleshooting.md`](docs/troubleshooting.md) to verify Home Assistant (`:8123`), Storybook 3D (`/local/storybook/index.html`), Snapshot Cropper (`:8765`), MQTT (`:1883`), Frigate (`:5000`), Double Take (`:3000`), CodeProject.AI (`:32168`), and `FrigateDetector` (`:5555`).
