@@ -2244,12 +2244,11 @@ export const StorybookHouse: React.FC<{
             {/* Kids' Hall Bathroom (Rear-West) + Clara's Expanded 6.8'×9.4' Spa Master En-Suite (Mid-West) */}
             <InkBox pos={[8.2, 0.05, -18.1]} size={[6.8, 0.08, 9.0]} color={ROOM_FLOOR_COLORS.upstairs_bath} />
             <InkBox pos={[8.2, 0.05, -8.9]} size={[6.8, 0.08, 9.4]} color="#cfe0dc" />
-            {/* Clara's Frameless Glass Walk-In Rain Shower Enclosure (South-West corner of Spa En-Suite!) */}
+            {/* Clara's Curbless Frameless Glass Walk-In Rain Shower (SW corner, wide-open North-West entry off central aisle!) */}
             <group>
-              <InkBox pos={[10.05, 0.11, -11.8]} size={[3.05, 0.1, 3.35]} color="#e5dccb" />
-              <InkBox pos={[8.55, 3.25, -11.8]} size={[0.08, 6.3, 3.3]} color="#a7d2db" opacity={0.44} />
-              <InkBox pos={[9.25, 3.25, -10.15]} size={[1.4, 6.3, 0.08]} color="#a7d2db" opacity={0.44} />
-              <InkBox pos={[8.55, 6.42, -11.8]} size={[0.12, 0.1, 3.35]} color="#26292e" />
+              <InkBox pos={[10.15, 0.11, -11.75]} size={[2.8, 0.1, 3.4]} color="#e5dccb" />
+              <InkBox pos={[8.76, 3.25, -12.55]} size={[0.08, 6.3, 1.8]} color="#a7d2db" opacity={0.44} />
+              <InkBox pos={[8.76, 6.42, -12.55]} size={[0.12, 0.1, 1.84]} color="#26292e" />
               <InkBox pos={[10.95, 6.35, -11.8]} size={[1.15, 0.08, 0.08]} color="#c99b49" />
               <mesh position={[10.45, 6.26, -11.8]} castShadow>
                 <cylinderGeometry args={[0.42, 0.42, 0.07, 16]} />
@@ -2541,7 +2540,7 @@ export const StorybookHouse: React.FC<{
           </group>
         )}
 
-        {/* Level 3 Upper Balcony / Deck with White Under-Soffit & Cedar Header Beam (+ Spiral Transfer Extension when L4 Sky Deck is active) */}
+        {/* Level 3 Upper Balcony / Deck with White Under-Soffit & Cedar Header Beam (+ South-Facing Culinary Garden & Sun-Trap Nook!) */}
         <group>
           <InkBox pos={[1.8, -0.15, -26.1]} size={[20.4, 0.34, 6.4]} color="#b8784e" />
           <InkBox pos={[1.8, -0.36, -26.1]} size={[20.2, 0.1, 6.3]} color="#f5f6f7" />
@@ -2554,6 +2553,102 @@ export const StorybookHouse: React.FC<{
               <InkBox pos={[-9.15, -0.36, -26.1]} size={[1.5, 0.1, 6.3]} color="#f5f6f7" />
               <InkBox pos={[-9.15, 1.5, -22.95]} size={[1.55, 2.8, 0.16]} color="#2c3035" opacity={0.88} />
             </>
+          )}
+
+          {/* INSPO / FUTURE: South-Facing Wind-Sheltered Elevated Kitchen Garden, Meyer Lemon & Sunny Reading Nook */}
+          {(inspoToggles.steppedL3AndRoofDeck || inspoToggles.gardenPlayroomAndWfh) && (
+            <group>
+              {/* 2 Ergonomic Waist-High Self-Watering Cedar Vegetable & Strawberry Beds along Sunny South Rail */}
+              {[4.4, 8.7].map((bx, bIdx) => (
+                <group key={`balc-bed-${bIdx}`} position={[bx, 0.02, -28.05]}>
+                  {/* Raised cedar box on legs + rich organic potting soil */}
+                  <InkBox pos={[0, 1.55, 0]} size={[3.7, 1.35, 1.65]} color="#b87642" />
+                  <InkBox pos={[-1.65, 0.45, -0.68]} size={[0.18, 0.9, 0.18]} color="#7f5539" />
+                  <InkBox pos={[1.65, 0.45, -0.68]} size={[0.18, 0.9, 0.18]} color="#7f5539" />
+                  <InkBox pos={[-1.65, 0.45, 0.68]} size={[0.18, 0.9, 0.18]} color="#7f5539" />
+                  <InkBox pos={[1.65, 0.45, 0.68]} size={[0.18, 0.9, 0.18]} color="#7f5539" />
+                  <InkBox pos={[0, 2.24, 0]} size={[3.45, 0.08, 1.42]} color="#4a3728" />
+                  {/* Lush tomato/basil/strawberry foliage clusters + bamboo stakes & ripe red cherry tomatoes */}
+                  {[-1.1, 0, 1.1].map((px, pIdx) => (
+                    <group key={pIdx} position={[px, 2.3, 0]}>
+                      <mesh position={[0, 0.38, 0]} castShadow>
+                        <dodecahedronGeometry args={[0.52, 1]} />
+                        <meshStandardMaterial
+                          color={pIdx === 1 ? '#5e9649' : '#6ca354'}
+                          roughness={0.88}
+                        />
+                        <Edges threshold={26} color={INK} />
+                      </mesh>
+                      {bIdx === 0 && (
+                        <>
+                          <InkBox pos={[0, 0.72, -0.1]} size={[0.06, 1.45, 0.06]} color="#9c7a4c" />
+                          <mesh position={[0.24, 0.55, 0.25]}>
+                            <sphereGeometry args={[0.11, 8, 8]} />
+                            <meshStandardMaterial color="#e04836" roughness={0.5} />
+                          </mesh>
+                        </>
+                      )}
+                    </group>
+                  ))}
+                </group>
+              ))}
+
+              {/* 2 Rail-Hung Culinary Herb Troughs on East Railing (0 floor space lost along spiral stair walkway!) */}
+              {[-5.6, -2.5].map((hx, hIdx) => (
+                <group key={`balc-herb-${hIdx}`} position={[hx, 2.55, -28.95]}>
+                  <InkBox pos={[0, 0, 0]} size={[2.3, 0.58, 0.68]} color="#c67247" />
+                  {[-0.65, 0, 0.65].map((dx, fIdx) => (
+                    <mesh key={fIdx} position={[dx, 0.42, 0]} castShadow>
+                      <dodecahedronGeometry args={[0.34, 1]} />
+                      <meshStandardMaterial color="#6e9e5b" roughness={0.9} />
+                    </mesh>
+                  ))}
+                </group>
+              ))}
+
+              {/* Dwarf Meyer Lemon Tree in Terracotta Pot against Warm South-Facing Wall */}
+              <group position={[2.6, 0.02, -23.85]}>
+                <mesh position={[0, 0.68, 0]} castShadow>
+                  <cylinderGeometry args={[0.66, 0.48, 1.35, 14]} />
+                  <meshStandardMaterial color="#c67247" roughness={0.85} />
+                  <Edges threshold={22} color={INK} />
+                </mesh>
+                <InkBox pos={[0, 1.75, 0]} size={[0.16, 1.1, 0.16]} color="#6e4e35" />
+                <mesh position={[0, 2.65, 0]} castShadow>
+                  <dodecahedronGeometry args={[0.98, 1]} />
+                  <meshStandardMaterial color="#588c42" roughness={0.86} />
+                  <Edges threshold={26} color={INK} />
+                </mesh>
+                {[
+                  [-0.45, 2.55, 0.55],
+                  [0.52, 2.8, 0.42],
+                  [0.15, 2.35, -0.62],
+                ].map(([lx, ly, lz], lIdx) => (
+                  <mesh key={lIdx} position={[lx, ly, lz]}>
+                    <sphereGeometry args={[0.13, 8, 8]} />
+                    <meshStandardMaterial color="#f5cb38" roughness={0.45} />
+                  </mesh>
+                ))}
+              </group>
+
+              {/* Cedar Potting & Seedling Table against Bathroom Wall (plumbing right behind for drip irrigation!) */}
+              <group position={[6.0, 0.02, -23.7]}>
+                <InkBox pos={[0, 2.35, 0]} size={[3.4, 0.14, 1.35]} color="#b87642" />
+                <InkBox pos={[0, 0.85, 0]} size={[3.2, 0.1, 1.2]} color="#9e6234" />
+                <InkBox pos={[-1.55, 1.18, -0.55]} size={[0.16, 2.35, 0.16]} color="#7f5539" />
+                <InkBox pos={[1.55, 1.18, -0.55]} size={[0.16, 2.35, 0.16]} color="#7f5539" />
+                <InkBox pos={[-1.55, 1.18, 0.55]} size={[0.16, 2.35, 0.16]} color="#7f5539" />
+                <InkBox pos={[1.55, 1.18, 0.55]} size={[0.16, 2.35, 0.16]} color="#7f5539" />
+                <InkBox pos={[-0.7, 2.62, -0.1]} size={[0.85, 0.38, 0.72]} color="#c67247" />
+              </group>
+
+              {/* Cozy Wind-Sheltered South-West Sunny Reading Chair Nook */}
+              <group position={[10.15, 0.02, -24.55]} rotation={[0, -0.65, 0]}>
+                <InkBox pos={[0, 0.42, 0]} size={[2.25, 0.78, 2.15]} color="#8c735b" />
+                <InkBox pos={[0, 0.9, 0.08]} size={[1.95, 0.28, 1.85]} color="#f8f4ea" />
+                <InkBox pos={[0, 1.48, -0.88]} size={[2.15, 1.15, 0.38]} color="#8c735b" />
+              </group>
+            </group>
           )}
         </group>
 

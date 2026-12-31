@@ -1647,7 +1647,7 @@ const ItemGeometry: React.FC<{
           </group>
         );
       }
-      if (item.id === 'bed-dresser') {
+      if (item.id === 'bed-dresser' || item.id.includes('dresser')) {
         return (
           <group>
             <PartBox pos={[0, h / 2, 0]} size={[w, h, d]} color={c} selected={selected} />
