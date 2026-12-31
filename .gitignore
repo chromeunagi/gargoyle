@@ -28,3 +28,21 @@ frigate/double-take/*
 !frigate/double-take/config/
 frigate/double-take/config/*
 !frigate/double-take/config/config.yml
+
+# Web apps & Node / Vite build outputs
+**/node_modules/
+**/dist/
+**/*.tsbuildinfo
+
+# Local secrets & environment files (keep *.example tracked)
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+
+# Service runtime logs & Python caches
+**/*.log
+**/__pycache__/
+**/*.pyc
