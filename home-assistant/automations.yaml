@@ -1,4 +1,4 @@
-# Home Assistant Automations Snapshot (exported 2026-12-30)
+# Home Assistant Automations Snapshot (exported 2026-12-31)
 # Clean, secret-free disaster-recovery export of all 8 custom automations.
 
 - id: '1798686909793'
@@ -41,10 +41,11 @@
   mode: single
 - id: driveway_fleet_detector
   alias: Driveway Fleet Detector
-  description: 'Keeps input_text.driveway_cars_state synced with the driveway and street curb using Gemini
-    3.5 Flash-Lite: triggers on Rivian Slider home/away changes, front-porch/driveway person detections
-    (with a 10-minute cooldown after any scan), and periodic syncs measured from the last scan (every
-    30m from 8 AM-midnight, every 2h from midnight-8 AM), under a 100/day cap.'
+  description: 'Keeps input_text.driveway_cars_state synced with the driveway and street curb using 4K
+    clear snapshots + Gemini 3.5 Flash-Lite: triggers on Rivian Slider home/away changes, garage door
+    open/close, front-porch/driveway person detections (10m cooldown), and activity-gated periodic syncs
+    (every 30m 8 AM-midnight if driveway/street activity occurred; every 2h midnight-8 AM only if person/garage/Rivian
+    activity occurred), plus 8 AM daylight refresh, under a 100/day cap.'
   triggers:
   - id: person_detected
     note: Any person detected on the front porch/stairs (Doorbell PoE) or driveway (RLC-833A).
@@ -75,11 +76,21 @@
     - unknown
     note: Rivian R2 (Slider) left home (20s debounce filters brief GPS bounces).
     trigger: state
+  - entity_id: cover.garage_door
+    id: garage_activity
+    not_from:
+    - unavailable
+    - unknown
+    note: Garage door opened or closed.
+    to:
+    - open
+    - closed
+    trigger: state
   - entity_id: timer.driveway_ai_cooldown
     for:
       minutes: 20
     id: periodic_daytime
-    note: 10m cooldown + 20m idle = 30 minutes since last scan (daytime 8 AM-midnight).
+    note: 10m cooldown + 20m idle = 30 minutes since last scan (daytime 8 AM-midnight, activity-gated).
     to: idle
     trigger: state
   - entity_id: timer.driveway_ai_cooldown
@@ -87,16 +98,12 @@
       hours: 1
       minutes: 50
     id: periodic_sleepy
-    note: 10m cooldown + 1h 50m idle = 2 hours since last scan (sleepy time midnight-8 AM).
+    note: 10m cooldown + 1h 50m idle = 2 hours since last scan (sleepy time midnight-8 AM, activity-gated).
     to: idle
     trigger: state
   - at: 08:00:00
     id: periodic_wakeup
-    note: Resume daytime 30m cadence at 8 AM if at least 30m have passed since the last scan.
-    trigger: time
-  - at: 00:00:10
-    id: periodic_wakeup
-    note: Recover after midnight counter reset if scans were capped earlier.
+    note: Morning daylight refresh at 8 AM if at least 30m have passed since the last scan.
     trigger: time
   - event: start
     id: ha_start
@@ -113,6 +120,7 @@
       id:
       - rivian_arrived
       - rivian_left
+      - garage_activity
     - condition: and
       conditions:
       - condition: trigger
@@ -134,6 +142,13 @@
           minutes: 1
           seconds: 20
         state: 'off'
+      - condition: template
+        note: Only run daytime periodic rescan if a person, vehicle, garage, or Rivian state changed since
+          the last scan.
+        value_template: '{% set last_scan = states.input_text.driveway_cars_state.last_updated %}{% set
+          sensors = [states.binary_sensor.rlc_833a_vehicle, states.binary_sensor.rlc_833a_person, states.binary_sensor.reolink_video_doorbell_poe_person,
+          states.cover.garage_door, states.device_tracker.driveway_slider] %}{{ sensors | select(''defined'')
+          | selectattr(''last_changed'', ''gt'', last_scan) | list | count > 0 }}'
     - condition: and
       conditions:
       - condition: trigger
@@ -148,6 +163,13 @@
           minutes: 1
           seconds: 20
         state: 'off'
+      - condition: template
+        note: Skip overnight IR rescans completely when no person, garage, or Rivian activity occurred
+          since the last scan.
+        value_template: '{% set last_scan = states.input_text.driveway_cars_state.last_updated %}{% set
+          sensors = [states.binary_sensor.rlc_833a_person, states.binary_sensor.reolink_video_doorbell_poe_person,
+          states.cover.garage_door, states.device_tracker.driveway_slider] %}{{ sensors | select(''defined'')
+          | selectattr(''last_changed'', ''gt'', last_scan) | list | count > 0 }}'
     - condition: and
       conditions:
       - condition: trigger
@@ -191,6 +213,16 @@
       - action: script.scan_driveway_fleet
         data:
           source: rivian
+    - conditions:
+      - condition: trigger
+        id: garage_activity
+      sequence:
+      - delay:
+          seconds: 45
+        note: Wait 45s after garage door opens or closes so a car finishes pulling in or out.
+      - action: script.scan_driveway_fleet
+        data:
+          source: garage
     default:
     - action: script.scan_driveway_fleet
       data:
