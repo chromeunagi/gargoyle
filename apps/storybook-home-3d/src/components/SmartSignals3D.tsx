@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {
   Blinds,
   CircleDot,
+  Droplets,
   Home,
   Lightbulb,
   Lock,
@@ -15,7 +16,13 @@ import {
   Unlock,
   Video,
 } from 'lucide-react';
-import { BEDROOM_BLINDS_ID, RIVIAN_DEVICE_ID, SMART_DEVICES, type SmartDeviceConfig } from '../data/devices';
+import {
+  BEDROOM_BLINDS_ID,
+  GARAGE_DEHUMIDIFIER_ID,
+  RIVIAN_DEVICE_ID,
+  SMART_DEVICES,
+  type SmartDeviceConfig,
+} from '../data/devices';
 import type { HangingLightStrand, LayoutItem } from '../data/defaultLayout';
 import {
   ROBOT_RADIUS,
@@ -902,8 +909,18 @@ const DeviceSignalNode: React.FC<{
     }
   });
 
+  const isDehumidifier = device.id === GARAGE_DEHUMIDIFIER_ID;
+  const dehumPowerRaw = Number(entities['sensor.dehumidifier_garage_power']?.state);
+  const dehumWatts = Number.isFinite(dehumPowerRaw) ? Math.round(dehumPowerRaw) : null;
+  const isDehumRunning =
+    isDehumidifier &&
+    state === 'on' &&
+    (entities['binary_sensor.garage_dehumidifier_running']?.state === 'on' ||
+      (dehumWatts !== null && dehumWatts > 150));
+
   const isLightOn =
-    (device.domain === 'light' || device.domain === 'switch') && state === 'on';
+    (device.domain === 'light' || (device.domain === 'switch' && device.category === 'lighting')) &&
+    state === 'on';
   const isPlaying = device.domain === 'media_player' && state === 'playing';
   const isVacuumActive =
     device.domain === 'vacuum' && (state === 'cleaning' || state === 'returning');
@@ -929,6 +946,8 @@ const DeviceSignalNode: React.FC<{
 
   const dotColor = cameraAlert || isUnlockedOrOpen || (device.domain === 'vacuum' && state === 'error')
     ? '#d9482b'
+    : isDehumRunning
+    ? '#2b8fa3'
     : isLightOn || isPlaying || isVacuumActive || isBlindOpen
     ? '#e68a2e'
     : state === 'locked' || state === 'closed' || state === 'on' || state === 'docked' || (device.domain === 'cover' && !device.guarded && state === 'open')
@@ -936,6 +955,11 @@ const DeviceSignalNode: React.FC<{
     : '#9c8f80';
 
   const statusText = (() => {
+    if (isDehumidifier) {
+      if (state !== 'on') return 'OFF';
+      if (isDehumRunning) return dehumWatts !== null ? `${dehumWatts}W` : 'Running';
+      return 'Standby';
+    }
     if (device.domain === 'light') {
       if (state !== 'on') return 'OFF';
       const b = record.attributes.brightness as number | undefined;
@@ -967,7 +991,8 @@ const DeviceSignalNode: React.FC<{
   // 2B: View-aware auto-scoping so each camera preset only shows badges relevant to that area
   const isFrontExteriorDevice =
     (device.floor === 1 &&
-      device.id !== 'switch.tp_link_smart_plug_0d7a_driveway_string_lights') ||
+      device.id !== 'switch.tp_link_smart_plug_0d7a_driveway_string_lights' &&
+      device.id !== GARAGE_DEHUMIDIFIER_ID) ||
     device.id === 'lock.entry_way_encode_plus' ||
     device.id === 'camera.reolink_video_doorbell_poe_fluent' ||
     device.id === 'switch.tp_link_smart_plug_0d7a_plug_2';
@@ -993,6 +1018,8 @@ const DeviceSignalNode: React.FC<{
       case 'floor3':
       case 'roofdeck':
         return device.floor === 3;
+      case 'skydeck':
+        return false;
       case 'all':
       default:
         // On narrow phone screens, keep the Whole House overview free of 16 overlapping pins
@@ -1028,6 +1055,7 @@ const DeviceSignalNode: React.FC<{
 
   const badgeIcon = (() => {
     const cls = 'w-3.5 h-3.5 shrink-0';
+    if (isDehumidifier) return <Droplets className={cls} />;
     if (device.id === 'switch.tp_link_smart_plug_0d7a_plug_2') return <Star className={cls} />;
     if (device.id.includes('lights') && device.domain === 'switch') {
       return <Sparkles className={cls} />;
@@ -1077,11 +1105,11 @@ const DeviceSignalNode: React.FC<{
           </>
         )}
 
-        {/* Active Audio / Voice / Zigbee Ripples */}
-        {(isPlaying || (device.id.includes('zigbee2mqtt') && isSelected)) && (
+        {/* Active Audio / Voice / Zigbee / Dehumidifier Ripples */}
+        {(isPlaying || isDehumRunning || (device.id.includes('zigbee2mqtt') && isSelected)) && (
           <ActivityRipples
-            pos={[0, -device.localPos[1] + 0.2, 0]}
-            color={isPlaying ? '#d9653b' : '#5b9269'}
+            pos={[0, -effPos[1] + 0.3, 0]}
+            color={isDehumRunning ? '#2b8fa3' : isPlaying ? '#d9653b' : '#5b9269'}
           />
         )}
 
@@ -1284,9 +1312,11 @@ const DeviceSignalNode: React.FC<{
                           : 'bg-[#fffdf7] text-[#2b221c] border-[1.5px] border-[#2b221c] shadow-[2px_2px_0px_#2b221c]'
                       }`
                     : `w-6.5 h-6.5 rounded-full flex items-center justify-center cursor-pointer transition-transform hover:scale-110 border-[1.4px] border-[#2b221c] shadow-[1.5px_1.5px_0px_#2b221c] ${
-                        isLightOn || isPlaying
+                        isDehumRunning
+                          ? 'bg-[#d9f3f8] text-[#1c6475]'
+                          : isLightOn || isPlaying
                           ? 'bg-[#ffe49e] text-[#9e4c0e]'
-                          : state === 'locked' || state === 'closed'
+                          : state === 'locked' || state === 'closed' || (isDehumidifier && state === 'on')
                           ? 'bg-[#edf5ee] text-[#3a6b48]'
                           : 'bg-[#fffdf7]/90 text-[#6e5d4f]'
                       }`

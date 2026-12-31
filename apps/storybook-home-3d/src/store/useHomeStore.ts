@@ -27,7 +27,8 @@ export type CameraFocusPreset =
   | 'floor2'
   | 'floor3'
   | 'decks'
-  | 'roofdeck';
+  | 'roofdeck'
+  | 'skydeck';
 export type DrivewayLineup =
   | 'live_ha'
   | 'street_3'
@@ -1033,6 +1034,16 @@ const createHomeStore = () =>
         attributes: { unit_of_measurement: 'W' },
       };
     }
+    if (entityId === 'switch.dehumidifier_garage' && connectionMode !== 'live') {
+      optimisticEntities['binary_sensor.garage_dehumidifier_running'] = {
+        state: nextState === 'on' ? 'on' : 'off',
+        attributes: { device_class: 'running' },
+      };
+      optimisticEntities['sensor.dehumidifier_garage_power'] = {
+        state: nextState === 'on' ? '439' : '0',
+        attributes: { unit_of_measurement: 'W' },
+      };
+    }
 
     set((s) => ({
       entities: optimisticEntities,
@@ -1216,14 +1227,18 @@ const createHomeStore = () =>
           ]);
         } else if (scenario === 'all_lights_on') {
           const lightIds = SMART_DEVICES.filter((d) => d.domain === 'light').map((d) => d.id);
-          const switchIds = SMART_DEVICES.filter((d) => d.domain === 'switch').map((d) => d.id);
+          const switchIds = SMART_DEVICES.filter(
+            (d) => d.domain === 'switch' && d.category === 'lighting'
+          ).map((d) => d.id);
           await Promise.all([
             callService(haConnection, 'light', 'turn_on', { entity_id: lightIds }),
             callService(haConnection, 'switch', 'turn_on', { entity_id: switchIds }),
           ]);
         } else if (scenario === 'goodnight') {
           const lightIds = SMART_DEVICES.filter((d) => d.domain === 'light').map((d) => d.id);
-          const switchIds = SMART_DEVICES.filter((d) => d.domain === 'switch').map((d) => d.id);
+          const switchIds = SMART_DEVICES.filter(
+            (d) => d.domain === 'switch' && d.category === 'lighting'
+          ).map((d) => d.id);
           await Promise.all([
             callService(haConnection, 'light', 'turn_off', { entity_id: lightIds }),
             callService(haConnection, 'switch', 'turn_off', { entity_id: switchIds }),
@@ -1297,16 +1312,16 @@ const createHomeStore = () =>
         });
       }, 8000);
     } else if (scenario === 'all_lights_on') {
-      SMART_DEVICES.filter((d) => d.domain === 'light' || d.domain === 'switch').forEach((d) =>
-        setEnt(d.id, 'on')
-      );
+      SMART_DEVICES.filter(
+        (d) => d.domain === 'light' || (d.domain === 'switch' && d.category === 'lighting')
+      ).forEach((d) => setEnt(d.id, 'on'));
       title = 'All House Lamps & String Lights ON';
       detail = 'Every room illuminated across Levels 1, 2 & 3';
       tone = 'warm';
     } else if (scenario === 'goodnight') {
-      SMART_DEVICES.filter((d) => d.domain === 'light' || d.domain === 'switch').forEach((d) =>
-        setEnt(d.id, 'off')
-      );
+      SMART_DEVICES.filter(
+        (d) => d.domain === 'light' || (d.domain === 'switch' && d.category === 'lighting')
+      ).forEach((d) => setEnt(d.id, 'off'));
       setEnt('lock.entry_way_encode_plus', 'locked');
       setEnt('cover.garage_door', 'closed');
       title = 'Goodnight Perimeter Secured';

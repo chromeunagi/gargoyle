@@ -3,7 +3,7 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Edges, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import { useHomeStore } from '../store/useHomeStore';
-import { BEDROOM_BLINDS_ID } from '../data/devices';
+import { BEDROOM_BLINDS_ID, GARAGE_DEHUMIDIFIER_ID } from '../data/devices';
 import { useLayoutStore } from '../store/useLayoutStore';
 import type { FloorLevel } from '../data/devices';
 import { carveWallOpenings } from '../utils/wallCarver';
@@ -26,7 +26,7 @@ import {
   resolveSplitStepOpening,
   splitRiseAt,
 } from '../utils/splitLevel';
-import { L3_DEFAULT_FRONT_Z, L3_EXPANDED_FRONT_Z } from '../data/futureLayout';
+import { INSPO_PRESET_TOGGLES, L3_DEFAULT_FRONT_Z, L3_EXPANDED_FRONT_Z } from '../data/futureLayout';
 
 const INK = '#2b221c';
 
@@ -841,6 +841,7 @@ export const StorybookHouse: React.FC<{
 
   const l2GroupRef = useRef<THREE.Group>(null);
   const l3GroupRef = useRef<THREE.Group>(null);
+  const l4GroupRef = useRef<THREE.Group>(null);
   const garageSectionRefs = useRef<(THREE.Group | null)[]>([null, null, null, null]);
   const garageWorkLightRef = useRef<THREE.PointLight>(null);
 
@@ -864,17 +865,20 @@ export const StorybookHouse: React.FC<{
   const layoutItems = useLayoutStore((s) => s.items);
   const devicePositions = useLayoutStore((s) => s.devicePositions);
   const rawInspoToggles = useLayoutStore((s) => s.inspoToggles);
-  const inspoToggles = rawInspoToggles ?? {
-    steppedL3AndRoofDeck: false,
-    openPeninsulaKitchen: false,
-    garageInteriorStair: false,
-    gardenPlayroomAndWfh: false,
+  const inspoToggles = {
+    ...INSPO_PRESET_TOGGLES.off,
+    ...(rawInspoToggles || {}),
   };
   const l3FrontZ = inspoToggles.steppedL3AndRoofDeck ? L3_EXPANDED_FRONT_Z : L3_DEFAULT_FRONT_Z;
 
   const editFloor = editMode ? activeFloor : null;
 
   const garageEntity = entities['cover.garage_door'];
+  const dehumPlugOn = entities[GARAGE_DEHUMIDIFIER_ID]?.state === 'on';
+  const dehumRunning =
+    dehumPlugOn &&
+    (entities['binary_sensor.garage_dehumidifier_running']?.state === 'on' ||
+      Number(entities['sensor.dehumidifier_garage_power']?.state) > 150);
   const liveGarageState = garageEntity?.state ?? 'closed';
   const garageState =
     garagePreviewMode === 'open'
@@ -1005,6 +1009,8 @@ export const StorybookHouse: React.FC<{
   const garageProgress = useRef(0);
   const peel2Ref = useRef(0);
   const peel3Ref = useRef(0);
+  const peel4Ref = useRef(0);
+  const y4OffsetRef = useRef(24.15);
 
   useFrame((_, delta) => {
     const dt = Math.min(1, delta * 7.5);
@@ -1012,18 +1018,28 @@ export const StorybookHouse: React.FC<{
     const peel2Target = !editMode && !exploded && focusPreset === 'floor1' ? 1 : 0;
     const peel3Target =
       !editMode && !exploded && (focusPreset === 'floor1' || focusPreset === 'floor2') ? 1 : 0;
+    const peel4Target =
+      !editMode &&
+      !exploded &&
+      (focusPreset === 'floor1' || focusPreset === 'floor2' || focusPreset === 'floor3')
+        ? 1
+        : 0;
 
     peel2Ref.current = THREE.MathUtils.lerp(peel2Ref.current, peel2Target, peelDt);
     peel3Ref.current = THREE.MathUtils.lerp(peel3Ref.current, peel3Target, peelDt);
+    peel4Ref.current = THREE.MathUtils.lerp(peel4Ref.current, peel4Target, peelDt);
 
     const liftL2 = exploded ? 12 : peel2Ref.current * 4.5;
     const liftL3 = exploded ? 25 : peel3Ref.current * 4.5;
+    const liftL4 = exploded ? 46 : peel4Ref.current * 5.0;
 
     const targetY2 = 8 + liftL2;
     const targetY3 = 16 + liftL3;
+    const targetY4 = 24.15 + liftL4;
 
     floorOffsetsRef.current.y2 = THREE.MathUtils.lerp(floorOffsetsRef.current.y2, targetY2, dt);
     floorOffsetsRef.current.y3 = THREE.MathUtils.lerp(floorOffsetsRef.current.y3, targetY3, dt);
+    y4OffsetRef.current = THREE.MathUtils.lerp(y4OffsetRef.current, targetY4, dt);
     l2WorldYRef.current = floorOffsetsRef.current.y2;
     l3WorldYRef.current = floorOffsetsRef.current.y3;
 
@@ -1039,6 +1055,12 @@ export const StorybookHouse: React.FC<{
         !(editMode && editFloor !== null && editFloor < 3) && peel3Ref.current < 0.92;
       const s3 = 1 - peel3Ref.current * 0.06;
       l3GroupRef.current.scale.set(s3, 1 - peel3Ref.current * 0.28, s3);
+    }
+    if (l4GroupRef.current) {
+      l4GroupRef.current.position.y = y4OffsetRef.current;
+      l4GroupRef.current.visible = !editMode && peel4Ref.current < 0.92;
+      const s4 = 1 - peel4Ref.current * 0.06;
+      l4GroupRef.current.scale.set(s4, 1 - peel4Ref.current * 0.28, s4);
     }
 
     // Smooth sectional garage door target & realistic J-track roll-up speed
@@ -1471,6 +1493,41 @@ export const StorybookHouse: React.FC<{
           <InkBox pos={[0, 0.55, 0]} size={[7.2, 0.16, 2.1]} color="#b87d4e" />
           <InkBox pos={[-1.8, 1.9, -0.3]} size={[1.6, 0.7, 1.2]} color="#4b79a1" />
           <InkBox pos={[1.6, 1.85, 0.1]} size={[1.5, 0.6, 1.1]} color="#d9824c" />
+        </group>
+
+        {/* Sheet-Metal Furnace & Insignia Dehumidifier on Concrete Blocks (East Garage Wall, clickable!) */}
+        <group position={[-7.15, 0.28, 4.2]}>
+          {/* Matte-steel furnace cabinet + upper plenum duct + white PVC condensate drain pipe */}
+          <InkBox pos={[0, 2.2, 0]} size={[1.55, 4.4, 2.6]} color="#6f7880" />
+          <InkBox pos={[0, 5.5, 0]} size={[1.25, 2.2, 1.9]} color="#909aa3" />
+          <InkBox pos={[0.8, 1.55, 0.75]} size={[0.1, 2.8, 0.1]} color="#edf0f2" />
+          <InkBox pos={[0.8, 2.95, 0.2]} size={[0.1, 0.1, 1.2]} color="#edf0f2" />
+        </group>
+        <group
+          position={[-5.4, 0.28, 4.2]}
+          onClick={handleDirectDeviceClick(GARAGE_DEHUMIDIFIER_ID, false)}
+          {...pointerHandlers}
+        >
+          {/* Two concrete cinder blocks elevating the dehumidifier for gravity drainage to condensate pump */}
+          <InkBox pos={[0, 0.2, -0.45]} size={[1.15, 0.4, 0.58]} color="#9e9c95" />
+          <InkBox pos={[0, 0.2, 0.45]} size={[1.15, 0.4, 0.58]} color="#9e9c95" />
+          {/* Ribbed warm-white Insignia dehumidifier body */}
+          <InkBox pos={[0, 1.32, 0]} size={[1.1, 1.85, 1.55]} color="#f4f1ea" />
+          {/* Top exhaust vent grille */}
+          <InkBox pos={[0.12, 2.26, 0.18]} size={[0.62, 0.05, 0.88]} color="#4a5056" />
+          {/* Recessed digital control panel + dark 2-digit display */}
+          <InkBox pos={[-0.24, 2.26, 0]} size={[0.38, 0.04, 1.3]} color="#e5e0d5" />
+          <InkBox pos={[-0.24, 2.29, 0]} size={[0.14, 0.03, 0.26]} color="#25282c" />
+          {/* Energy Star blue corner sticker */}
+          <InkBox pos={[-0.26, 2.29, -0.52]} size={[0.14, 0.02, 0.14]} color="#2b95d6" />
+          {/* Live status LED (teal = compressor running, sage = plug on standby, dark = off) */}
+          <InkBox
+            pos={[-0.24, 2.3, 0.28]}
+            size={[0.08, 0.04, 0.08]}
+            color={dehumRunning ? '#39c6d6' : dehumPlugOn ? '#6bbf7b' : '#555555'}
+            emissive={dehumRunning ? '#2bb3c4' : dehumPlugOn ? '#4fa862' : '#000000'}
+            emissiveIntensity={dehumRunning ? 1.8 : dehumPlugOn ? 0.7 : 0}
+          />
         </group>
 
         {/* ---- INSPO / FUTURE: DRY INTERIOR LAUNDRY/MUDROOM-TO-GARAGE STAIRCASE + RIVIAN NACS CHARGER ---- */}
@@ -2435,46 +2492,55 @@ export const StorybookHouse: React.FC<{
             <InkBox pos={[-11.88, 3.32, 17.65]} size={[0.26, 0.14, 11.2]} color="#8b5d3e" />
             <InkBox pos={[11.88, 3.32, 17.65]} size={[0.26, 0.14, 11.2]} color="#8b5d3e" />
 
-            {/* Architectural Cedar Rooftop Sun-Pergola over West Firepit Lounge */}
-            <group>
-              <InkBox pos={[1.65, 3.85, 19.2]} size={[0.38, 7.7, 0.38]} color="#a9683d" />
-              <InkBox pos={[11.35, 3.85, 19.2]} size={[0.38, 7.7, 0.38]} color="#a9683d" />
-              <InkBox pos={[6.5, 7.62, 19.2]} size={[10.3, 0.44, 0.36]} color="#b57145" />
-              <InkBox pos={[1.65, 7.62, 15.7]} size={[0.34, 0.42, 7.3]} color="#b57145" />
-              <InkBox pos={[11.35, 7.62, 15.7]} size={[0.34, 0.42, 7.3]} color="#b57145" />
-              {[12.6, 13.7, 14.8, 15.9, 17.0, 18.1, 19.2].map((rz, idx) => (
-                <InkBox
-                  key={`rt-raf-${idx}`}
-                  pos={[6.5, 7.95, rz]}
-                  size={[10.5, 0.28, 0.2]}
-                  color="#c27b4d"
-                />
-              ))}
-              {/* Exterior Terrace Warm Sconces Flanking Walk-Out Doors */}
-              {[-2.35, 1.6, 8.85].map((sx, idx) => (
-                <InkBox
-                  key={`rt-sconce-${idx}`}
-                  pos={[sx, 5.5, 12.26]}
-                  size={[0.28, 0.58, 0.24]}
-                  color="#2c2520"
-                  emissive="#ffb347"
-                  emissiveIntensity={drivewayStringsOn || starFrontOn ? 1.15 : 0.45}
-                />
-              ))}
-            </group>
+            {/* Architectural Cedar Rooftop Sun-Pergola over Y=16' Terrace (moves up to Level-4 Sky Deck when skyDeckOnL3 is active!) */}
+            {!inspoToggles.skyDeckOnL3 && (
+              <group>
+                <InkBox pos={[1.65, 3.85, 19.2]} size={[0.38, 7.7, 0.38]} color="#a9683d" />
+                <InkBox pos={[11.35, 3.85, 19.2]} size={[0.38, 7.7, 0.38]} color="#a9683d" />
+                <InkBox pos={[6.5, 7.62, 19.2]} size={[10.3, 0.44, 0.36]} color="#b57145" />
+                <InkBox pos={[1.65, 7.62, 15.7]} size={[0.34, 0.42, 7.3]} color="#b57145" />
+                <InkBox pos={[11.35, 7.62, 15.7]} size={[0.34, 0.42, 7.3]} color="#b57145" />
+                {[12.6, 13.7, 14.8, 15.9, 17.0, 18.1, 19.2].map((rz, idx) => (
+                  <InkBox
+                    key={`rt-raf-${idx}`}
+                    pos={[6.5, 7.95, rz]}
+                    size={[10.5, 0.28, 0.2]}
+                    color="#c27b4d"
+                  />
+                ))}
+              </group>
+            )}
+            {/* Exterior Terrace Warm Sconces Flanking Walk-Out Doors */}
+            {[-2.35, 1.6, 8.85].map((sx, idx) => (
+              <InkBox
+                key={`rt-sconce-${idx}`}
+                pos={[sx, 5.5, 12.26]}
+                size={[0.28, 0.58, 0.24]}
+                color="#2c2520"
+                emissive="#ffb347"
+                emissiveIntensity={drivewayStringsOn || starFrontOn ? 1.15 : 0.45}
+              />
+            ))}
           </group>
         )}
 
-        {/* Level 3 Upper Balcony / Deck with White Under-Soffit & Cedar Header Beam */}
+        {/* Level 3 Upper Balcony / Deck with White Under-Soffit & Cedar Header Beam (+ Spiral Transfer Extension when L4 Sky Deck is active) */}
         <group>
           <InkBox pos={[1.8, -0.15, -26.1]} size={[20.4, 0.34, 6.4]} color="#b8784e" />
           <InkBox pos={[1.8, -0.36, -26.1]} size={[20.2, 0.1, 6.3]} color="#f5f6f7" />
           <InkBox pos={[1.8, -0.58, -28.8]} size={[20.6, 0.38, 0.72]} color="#8b5d3e" />
           <InkBox pos={[1.8, 1.5, -29.2]} size={[20.4, 2.8, 0.16]} color="#2c3035" opacity={0.88} />
           <InkBox pos={[11.9, 1.5, -26.1]} size={[0.16, 2.8, 6.4]} color="#2c3035" opacity={0.88} />
+          {inspoToggles.skyDeckOnL3 && (
+            <>
+              <InkBox pos={[-9.15, -0.15, -26.1]} size={[1.55, 0.34, 6.4]} color="#b8784e" />
+              <InkBox pos={[-9.15, -0.36, -26.1]} size={[1.5, 0.1, 6.3]} color="#f5f6f7" />
+              <InkBox pos={[-9.15, 1.5, -22.95]} size={[1.55, 2.8, 0.16]} color="#2c3035" opacity={0.88} />
+            </>
+          )}
         </group>
 
-        {showFrontFull && (
+        {showFrontFull && !inspoToggles.skyDeckOnL3 && (
           <InkBox
             pos={[0, 7.8, inspoToggles.steppedL3AndRoofDeck ? -5.45 : -11.5]}
             size={[24.8, 0.55, inspoToggles.steppedL3AndRoofDeck ? 35.9 : 23.8]}
@@ -2482,6 +2548,330 @@ export const StorybookHouse: React.FC<{
           />
         )}
       </group>
+
+      {/* ================= LEVEL 4 (INSPO / FUTURE): TOP-OF-3RD-STORY SKY DECK, BIOCLIMATIC PERGOLA & SPIRAL BRIDGE ================= */}
+      {inspoToggles.skyDeckOnL3 &&
+        (() => {
+          const expanded = inspoToggles.steppedL3AndRoofDeck;
+          const roofZ0 = -23.05;
+          const roofZ1 = l3FrontZ + 0.25;
+          const roofDepth = roofZ1 - roofZ0;
+          const roofCenterZ = (roofZ0 + roofZ1) / 2;
+
+          // 2.7' East & West neighbor-privacy setback margins -> 18.8' wide Bison-pedestal paver deck
+          const deckZ0 = -22.2;
+          const deckZ1 = l3FrontZ - 0.8;
+          const deckDepth = deckZ1 - deckZ0;
+          const deckCenterZ = (deckZ0 + deckZ1) / 2;
+
+          // Louvered Bioclimatic Pergola tucked over Mid/South lounge zone (keeping North SF Bay-view edge wide open!)
+          const pergZ0 = expanded ? -15.6 : -16.8;
+          const pergZ1 = expanded ? -0.6 : -5.4;
+          const pergDepth = pergZ1 - pergZ0;
+          const pergCenterZ = (pergZ0 + pergZ1) / 2;
+          const louverCount = expanded ? 13 : 10;
+
+          const skyGlowOn = drivewayStringsOn || backyardStringsOn || starFrontOn;
+
+          return (
+            <group ref={l4GroupRef} position={[0, 24.15, 0]} visible={!editMode}>
+              {/* 1. Structural 60-psf Flat Roof Coping Slab + Welded Dark-Slate Membrane & 2.7' River-Rock Privacy Setbacks */}
+              <InkBox pos={[0, -0.22, roofCenterZ]} size={[24.6, 0.44, roofDepth]} color="#eef3f7" />
+              <InkBox pos={[0, 0.02, roofCenterZ]} size={[23.8, 0.08, roofDepth - 0.7]} color="#6f777f" />
+
+              {/* Low Coastal Rosemary & Succulent Privacy Planter Troughs along East (-10.8) & West (+10.8) Setback Eaves */}
+              {[-10.85, 10.85].map((px, sIdx) =>
+                (expanded ? [-16.0, -5.5, 5.0] : [-17.0, -11.5, -6.0]).map((pz, pIdx) => (
+                  <group key={`sky-eave-pl-${sIdx}-${pIdx}`} position={[px, 0.06, pz]}>
+                    <InkBox pos={[0, 0.28, 0]} size={[1.55, 0.56, 5.8]} color="#4a5056" />
+                    {[-1.8, 0, 1.8].map((dz, fIdx) => (
+                      <mesh key={fIdx} position={[0, 0.72, dz]} castShadow>
+                        <dodecahedronGeometry args={[0.58, 1]} />
+                        <meshStandardMaterial color={fIdx === 1 ? '#799e67' : '#688c58'} roughness={0.9} />
+                        <Edges threshold={26} color={INK} />
+                      </mesh>
+                    ))}
+                  </group>
+                ))
+              )}
+
+              {/* 2. Floating Bison-Pedestal Porcelain & Bleached-Teak Paver Deck (18.8' wide, 0 membrane penetrations!) */}
+              <InkBox pos={[0, 0.14, deckCenterZ]} size={[18.8, 0.2, deckDepth]} color="#cbb08f" />
+              <InkBox pos={[0, 0.25, deckCenterZ]} size={[18.84, 0.04, deckDepth + 0.04]} color="#e6d6be" />
+              {[-7.05, -4.7, -2.35, 0, 2.35, 4.7, 7.05].map((gx, idx) => (
+                <Line
+                  key={`sky-gx-${idx}`}
+                  points={[
+                    [gx, 0.28, deckZ0 + 0.15],
+                    [gx, 0.28, deckZ1 - 0.15],
+                  ]}
+                  color="#9d8972"
+                  lineWidth={0.75}
+                />
+              ))}
+              {Array.from({ length: Math.floor(deckDepth / 2.35) }).map((_, idx) => {
+                const gz = deckZ0 + 2.2 + idx * 2.35;
+                if (gz >= deckZ1 - 0.3) return null;
+                return (
+                  <Line
+                    key={`sky-gz-${idx}`}
+                    points={[
+                      [-9.25, 0.28, gz],
+                      [9.25, 0.28, gz],
+                    ]}
+                    color="#9d8972"
+                    lineWidth={0.75}
+                  />
+                );
+              })}
+
+              {/* 3. Cantilevered South-East Spiral Staircase Arrival Bridge (Y = 24.15', connecting inspo-l3-sky-spiral -> SE Gate!) */}
+              <group>
+                <InkBox pos={[-8.25, 0.12, -26.05]} size={[3.4, 0.26, 7.75]} color="#b8784e" />
+                <InkBox pos={[-8.25, -0.06, -26.05]} size={[3.25, 0.12, 7.65]} color="#f5f7f9" />
+                <InkBox pos={[-9.55, -0.24, -25.8]} size={[0.24, 0.28, 7.4]} color="#26292e" />
+                <InkBox pos={[-6.95, -0.24, -25.8]} size={[0.24, 0.28, 7.4]} color="#26292e" />
+                {/* East bridge rail (leaves Z=-29.9..-28.1 open on -X where top spiral tread lands!) */}
+                <InkBox pos={[-9.9, 1.95, -25.15]} size={[0.1, 3.3, 5.9]} color="#a7d2db" opacity={0.42} />
+                <InkBox pos={[-9.9, 3.65, -25.15]} size={[0.22, 0.13, 6.0]} color="#8b5d3e" />
+                {/* South & West bridge guardrails */}
+                <InkBox pos={[-8.25, 1.95, -29.88]} size={[3.35, 3.3, 0.1]} color="#a7d2db" opacity={0.42} />
+                <InkBox pos={[-8.25, 3.65, -29.88]} size={[3.45, 0.13, 0.22]} color="#8b5d3e" />
+                <InkBox pos={[-6.6, 1.95, -26.04]} size={[0.1, 3.3, 7.68]} color="#a7d2db" opacity={0.42} />
+                <InkBox pos={[-6.6, 3.65, -26.04]} size={[0.22, 0.13, 7.78]} color="#8b5d3e" />
+                {[
+                  [-9.9, -28.05],
+                  [-9.9, -22.2],
+                  [-6.6, -29.88],
+                  [-6.6, -26.0],
+                  [-6.6, -22.2],
+                ].map(([bx, bz], idx) => (
+                  <InkBox
+                    key={`sky-br-post-${idx}`}
+                    pos={[bx, 1.95, bz]}
+                    size={[0.15, 3.45, 0.15]}
+                    color="#26292e"
+                  />
+                ))}
+              </group>
+
+              {/* 4. 42" Frameless Laminated Glass Wind-Screen Guardrail + Matte-Black Base Shoes + Dark-Sky Under-Rail LEDs */}
+              <group>
+                {/* Structural base shoes */}
+                <InkBox pos={[0, 0.36, deckZ1]} size={[18.9, 0.22, 0.22]} color="#22262b" />
+                <InkBox pos={[-9.4, 0.36, deckCenterZ]} size={[0.22, 0.22, deckDepth]} color="#22262b" />
+                <InkBox pos={[9.4, 0.36, deckCenterZ]} size={[0.22, 0.22, deckDepth]} color="#22262b" />
+                <InkBox pos={[1.4, 0.36, deckZ0]} size={[16.0, 0.22, 0.22]} color="#22262b" />
+
+                {/* Laminated sky-tinted wind-screen glass panels */}
+                <InkBox pos={[0, 2.04, deckZ1]} size={[18.7, 3.16, 0.1]} color="#a7d2db" opacity={0.45} />
+                <InkBox pos={[-9.4, 2.04, deckCenterZ]} size={[0.1, 3.16, deckDepth - 0.15]} color="#a7d2db" opacity={0.42} />
+                <InkBox pos={[9.4, 2.04, deckCenterZ]} size={[0.1, 3.16, deckDepth - 0.15]} color="#a7d2db" opacity={0.45} />
+                <InkBox pos={[1.4, 2.04, deckZ0]} size={[15.9, 3.16, 0.1]} color="#a7d2db" opacity={0.42} />
+
+                {/* Slim matte-black steel stanchions */}
+                {[-9.4, -4.7, 0, 4.7, 9.4].map((px, idx) => (
+                  <InkBox key={`sky-pn-${idx}`} pos={[px, 2.0, deckZ1]} size={[0.15, 3.4, 0.15]} color="#26292e" />
+                ))}
+                {[-6.6, -1.2, 4.1, 9.4].map((px, idx) => (
+                  <InkBox key={`sky-ps-${idx}`} pos={[px, 2.0, deckZ0]} size={[0.15, 3.4, 0.15]} color="#26292e" />
+                ))}
+                {(expanded ? [-15.5, -8.5, -1.5, 5.0] : [-17.0, -11.5, -6.0]).map((pz, idx) => (
+                  <React.Fragment key={`sky-pside-${idx}`}>
+                    <InkBox pos={[-9.4, 2.0, pz]} size={[0.15, 3.4, 0.15]} color="#26292e" />
+                    <InkBox pos={[9.4, 2.0, pz]} size={[0.15, 3.4, 0.15]} color="#26292e" />
+                  </React.Fragment>
+                ))}
+
+                {/* Continuous Warm Walnut Cap Rail + Downward Dark-Sky LED Glow Strip */}
+                <InkBox pos={[0, 3.66, deckZ1]} size={[19.05, 0.14, 0.28]} color="#8b5d3e" />
+                <InkBox pos={[-9.4, 3.66, deckCenterZ]} size={[0.28, 0.14, deckDepth + 0.1]} color="#8b5d3e" />
+                <InkBox pos={[9.4, 3.66, deckCenterZ]} size={[0.28, 0.14, deckDepth + 0.1]} color="#8b5d3e" />
+                <InkBox pos={[1.4, 3.66, deckZ0]} size={[16.15, 0.14, 0.28]} color="#8b5d3e" />
+                <InkBox
+                  pos={[0, 3.56, deckZ1 - 0.1]}
+                  size={[18.5, 0.05, 0.06]}
+                  color="#fff3d6"
+                  emissive="#ffb347"
+                  emissiveIntensity={skyGlowOn ? 1.25 : 0.35}
+                />
+              </group>
+
+              {/* 5. Motorized Bioclimatic Louvered Cedar & Matte-Bronze Sun Pergola (7.55' tall -> < 30' Sloped Cap!) + West ZipScreen */}
+              <group>
+                {/* 4 Structural Posts with Cylindrical Flashed Waterproof Boot Collars */}
+                {[
+                  [-8.0, pergZ0 + 0.4],
+                  [8.0, pergZ0 + 0.4],
+                  [-8.0, pergZ1 - 0.4],
+                  [8.0, pergZ1 - 0.4],
+                ].map(([px, pz], idx) => (
+                  <group key={`sky-perg-post-${idx}`} position={[px, 0.26, pz]}>
+                    <mesh position={[0, 0.14, 0]} castShadow>
+                      <cylinderGeometry args={[0.34, 0.38, 0.28, 14]} />
+                      <meshStandardMaterial color="#4a5058" roughness={0.7} />
+                      <Edges threshold={22} color={INK} />
+                    </mesh>
+                    <InkBox pos={[0, 3.68, 0]} size={[0.42, 7.35, 0.42]} color="#35312e" />
+                  </group>
+                ))}
+
+                {/* Extruded Matte-Bronze Perimeter Frame Beams + Integrated Warm Recessed LED Strips */}
+                <InkBox pos={[0, 7.45, pergZ0 + 0.4]} size={[16.5, 0.46, 0.44]} color="#35312e" />
+                <InkBox pos={[0, 7.45, pergZ1 - 0.4]} size={[16.5, 0.46, 0.44]} color="#35312e" />
+                <InkBox pos={[-8.0, 7.45, pergCenterZ]} size={[0.44, 0.46, pergDepth - 0.4]} color="#35312e" />
+                <InkBox pos={[8.0, 7.45, pergCenterZ]} size={[0.44, 0.46, pergDepth - 0.4]} color="#35312e" />
+                <InkBox
+                  pos={[-7.74, 7.21, pergCenterZ]}
+                  size={[0.07, 0.06, pergDepth - 1.2]}
+                  color="#fff3d6"
+                  emissive="#ffad42"
+                  emissiveIntensity={skyGlowOn ? 1.4 : 0.45}
+                />
+                <InkBox
+                  pos={[7.74, 7.21, pergCenterZ]}
+                  size={[0.07, 0.06, pergDepth - 1.2]}
+                  color="#fff3d6"
+                  emissive="#ffad42"
+                  emissiveIntensity={skyGlowOn ? 1.4 : 0.45}
+                />
+
+                {/* Angled Bioclimatic Cedar-Grain Louver Blades (tilted 22° to block midday UV while passing Bay wind!) */}
+                {Array.from({ length: louverCount }).map((_, idx) => {
+                  const span = pergDepth - 1.8;
+                  const lz = pergZ0 + 0.9 + (idx / Math.max(1, louverCount - 1)) * span;
+                  return (
+                    <InkBox
+                      key={`sky-louver-${idx}`}
+                      pos={[0, 7.52, lz]}
+                      size={[15.55, 0.1, 0.86]}
+                      rotation={[0.38, 0, 0]}
+                      color="#c07a4b"
+                    />
+                  );
+                })}
+
+                {/* West-Side (+X = 8.0) Motorized Solar-Mesh Wind & Sunset-Glare ZipScreen */}
+                <InkBox
+                  pos={[8.0, 4.95, pergCenterZ]}
+                  size={[0.06, 4.5, pergDepth - 1.2]}
+                  color="#383e45"
+                  opacity={0.36}
+                />
+                <InkBox
+                  pos={[8.0, 2.68, pergCenterZ]}
+                  size={[0.14, 0.12, pergDepth - 1.15]}
+                  color="#22262b"
+                />
+              </group>
+
+              {/* 6. 36"-Tall Consolidated Cedar & Soapstone Wet-Bar / Beverage Fridge (tucked below rail over SW wet stack!) */}
+              <group position={[4.8, 0.26, -20.85]}>
+                <InkBox pos={[0, 1.42, 0]} size={[7.2, 2.84, 2.05]} color="#b87642" />
+                <InkBox pos={[0, 2.9, 0.03]} size={[7.4, 0.14, 2.18]} color="#2f343a" />
+                {/* Glowing glass-door outdoor beverage cooler */}
+                <InkBox
+                  pos={[-1.95, 1.38, 1.04]}
+                  size={[2.2, 2.25, 0.08]}
+                  color="#bce3ec"
+                  emissive="#ffd28a"
+                  emissiveIntensity={skyGlowOn ? 0.75 : 0.28}
+                />
+                {/* Bar sink basin & matte-black gooseneck faucet */}
+                <InkBox pos={[1.95, 2.95, 0]} size={[1.45, 0.07, 1.15]} color="#adb6be" />
+                <InkBox pos={[1.95, 3.32, -0.48]} size={[0.1, 0.72, 0.1]} color="#22262b" />
+                <InkBox pos={[1.95, 3.65, -0.26]} size={[0.1, 0.1, 0.48]} color="#22262b" />
+              </group>
+
+              {/* 7. Shaded Pergola Lounge: Woven Rug, Deep L-Shaped Teak & Cream Sunbrella Sectional + Linear Smokeless Fire Table */}
+              <group position={[0, 0.27, pergCenterZ]}>
+                <InkBox pos={[0, 0.03, 0]} size={[12.8, 0.05, Math.min(10.8, pergDepth - 1.6)]} color="#eadac2" />
+
+                {/* L-Shaped Teak & Cream Outdoor Sectional (East + South wings facing NW toward SF Bay & Fire Table!) */}
+                <InkBox pos={[-4.5, 0.45, 0.2]} size={[2.9, 0.9, 8.2]} color="#a66d43" />
+                <InkBox pos={[-4.35, 1.02, 0.2]} size={[2.55, 0.36, 7.9]} color="#f8f4ea" />
+                <InkBox pos={[-5.65, 1.65, 0.2]} size={[0.55, 1.35, 8.1]} color="#a66d43" />
+                <InkBox pos={[-5.25, 1.68, 0.2]} size={[0.48, 0.95, 7.7]} color="#f8f4ea" />
+
+                <InkBox pos={[-0.4, 0.45, -3.0]} size={[5.4, 0.9, 2.85]} color="#a66d43" />
+                <InkBox pos={[-0.4, 1.02, -2.85]} size={[5.2, 0.36, 2.55]} color="#f8f4ea" />
+                <InkBox pos={[-0.4, 1.65, -4.15]} size={[5.4, 1.35, 0.55]} color="#a66d43" />
+                <InkBox pos={[-0.4, 1.68, -3.75]} size={[5.0, 0.95, 0.48]} color="#f8f4ea" />
+
+                {/* Matching West Teak Lounge Armchair */}
+                <group position={[4.5, 0, 1.4]} rotation={[0, -0.42, 0]}>
+                  <InkBox pos={[0, 0.45, 0]} size={[2.8, 0.88, 2.7]} color="#a66d43" />
+                  <InkBox pos={[0, 1.0, 0.1]} size={[2.5, 0.35, 2.4]} color="#f8f4ea" />
+                  <InkBox pos={[0, 1.6, -1.1]} size={[2.7, 1.25, 0.48]} color="#a66d43" />
+                </group>
+
+                {/* Linear Architectural Concrete Smokeless Fire Table with Glowing Ember Flame Strip */}
+                <group position={[0.4, 0, 0.6]}>
+                  <InkBox pos={[0, 0.72, 0]} size={[4.6, 1.44, 2.2]} color="#cfd6dc" />
+                  <InkBox pos={[0, 1.46, 0]} size={[3.4, 0.08, 0.82]} color="#2b2f35" />
+                  {[-1.1, -0.55, 0, 0.55, 1.1].map((fx, idx) => (
+                    <mesh key={`sky-flame-${idx}`} position={[fx, 1.68 + (idx % 2) * 0.08, 0]}>
+                      <coneGeometry args={[0.2, 0.52 + (idx % 2) * 0.14, 7]} />
+                      <meshStandardMaterial
+                        color="#ffb347"
+                        emissive="#ff6a00"
+                        emissiveIntensity={skyGlowOn ? 2.1 : 1.35}
+                      />
+                    </mesh>
+                  ))}
+                </group>
+              </group>
+
+              {/* 8. Open-Sky North SF Bay-View Zone: Glass-Rail Sunset Drink Bar + Pair of Teak Sun Chaise Loungers */}
+              <group>
+                {/* North Glass-Rail Walnut Drink Ledge + Sunset Barstools facing SF Bay */}
+                <InkBox pos={[-4.4, 3.22, deckZ1 - 0.62]} size={[6.8, 0.14, 1.15]} color="#8b5d3e" />
+                {[-6.6, -4.4, -2.2].map((bx, idx) => (
+                  <group key={`sky-stool-${idx}`} position={[bx, 0.27, deckZ1 - 1.55]}>
+                    <InkBox pos={[0, 1.1, 0]} size={[1.15, 2.2, 1.15]} color="#26292e" />
+                    <InkBox pos={[0, 2.26, 0]} size={[1.32, 0.18, 1.25]} color="#c98e5b" />
+                  </group>
+                ))}
+
+                {/* Pair of Teak Sun Chaise Loungers & Side Table on Expanded Open-Sky North Deck */}
+                {expanded && (
+                  <>
+                    {[2.9, 6.5].map((lx, idx) => (
+                      <group key={`sky-chaise-${idx}`} position={[lx, 0.27, 5.5]}>
+                        <InkBox pos={[0, 0.42, 0]} size={[2.35, 0.52, 5.9]} color="#a66d43" />
+                        <InkBox pos={[0, 0.78, 0.75]} size={[2.15, 0.24, 4.1]} color="#f8f4ea" />
+                        <InkBox
+                          pos={[0, 1.28, -1.95]}
+                          size={[2.15, 0.24, 1.85]}
+                          rotation={[0.52, 0, 0]}
+                          color="#f8f4ea"
+                        />
+                      </group>
+                    ))}
+                    <InkBox pos={[4.7, 0.85, 4.8]} size={[1.1, 1.15, 1.1]} color="#b87642" />
+                  </>
+                )}
+
+                {/* Coastal Olive Tree Planters anchoring North Bay-View Corners */}
+                {[-8.15, 8.15].map((ox, idx) => (
+                  <group key={`sky-olive-${idx}`} position={[ox, 0.27, deckZ1 - 1.35]}>
+                    <mesh position={[0, 0.85, 0]} castShadow>
+                      <cylinderGeometry args={[0.78, 0.58, 1.7, 14]} />
+                      <meshStandardMaterial color="#c67247" roughness={0.85} />
+                      <Edges threshold={22} color={INK} />
+                    </mesh>
+                    <InkBox pos={[0, 2.2, 0]} size={[0.18, 1.4, 0.18]} color="#6e4e35" />
+                    <mesh position={[0, 3.25, 0]} castShadow>
+                      <dodecahedronGeometry args={[1.15, 1]} />
+                      <meshStandardMaterial color="#87a97c" roughness={0.88} />
+                      <Edges threshold={26} color={INK} />
+                    </mesh>
+                  </group>
+                ))}
+              </group>
+            </group>
+          );
+        })()}
     </group>
   );
 };

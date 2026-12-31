@@ -40,9 +40,11 @@ import {
   Thermometer,
   Blinds,
   Clock,
+  Droplets,
   Maximize2,
 } from 'lucide-react';
 import {
+  GARAGE_DEHUMIDIFIER_ID,
   RIVIAN_DEVICE_ID,
   SMART_DEVICES,
   type DeviceCategory,
@@ -115,7 +117,8 @@ function formatLiveDrivewayLabel(rawJson?: string): { pill: string; detail: stri
   const FLOOR_PRESETS: { id: CameraFocusPreset; label: string; sub: string }[] = [
   { id: 'all', label: 'Whole Property', sub: 'Full Driveway & Yard' },
   { id: 'front', label: 'Front & Driveway', sub: 'Pergola, Star & Cars' },
-  { id: 'roofdeck', label: 'Bay Roof Terrace', sub: "Y=16' Pergola & Firepit" },
+  { id: 'skydeck', label: 'L4 Sky Roof Deck', sub: 'Louver Pergola & Spiral' },
+  { id: 'roofdeck', label: 'L3 Front Terrace', sub: "Y=16' Walk-Out Deck" },
   { id: 'decks', label: 'Backyard & Patio', sub: "Hot Tub & 30'×25' Yard" },
   { id: 'floor3', label: 'L3 • Upstairs', sub: 'Bedroom, Office, Bath' },
   { id: 'floor2', label: 'L2 • Main Floor', sub: 'Living, Kitchen, Dog Rm' },
@@ -256,19 +259,45 @@ export const StorybookUI: React.FC = () => {
     };
   }, []);
 
-  const resolveScrubPresetFromY = (el: HTMLElement, clientY: number): CameraFocusPreset => {
+  const inspoPreset = useLayoutStore((s) => s.inspoPreset) ?? 'off';
+  const rawInspoToggles = useLayoutStore((s) => s.inspoToggles);
+  const inspoToggles: InspoToggles = {
+    ...INSPO_PRESET_TOGGLES.off,
+    ...(rawInspoToggles || {}),
+  };
+  const setInspoPreset = useLayoutStore((s) => s.setInspoPreset);
+  const toggleInspoModule = useLayoutStore((s) => s.toggleInspoModule);
+  const inspoActive = hasAnyInspoToggle(inspoToggles);
+
+  const resolveScrubPresetFromY = (
+    el: HTMLElement,
+    clientY: number,
+    segments: typeof FLOOR_SCRUB_SEGMENTS
+  ): CameraFocusPreset => {
     const rect = el.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(0.999, (clientY - rect.top) / Math.max(1, rect.height)));
-    const idx = Math.floor(ratio * FLOOR_SCRUB_SEGMENTS.length);
-    return FLOOR_SCRUB_SEGMENTS[idx].id;
+    const idx = Math.floor(ratio * segments.length);
+    return segments[idx].id;
   };
 
   const renderFloorScrubberPill = (side: 'left' | 'right') => {
-    const activeSliceIdx = FLOOR_SCRUB_SEGMENTS.findIndex((s) => s.id === focusPreset);
+    const scrubSegments = inspoToggles.skyDeckOnL3
+      ? [
+          FLOOR_SCRUB_SEGMENTS[0],
+          {
+            id: 'skydeck' as CameraFocusPreset,
+            short: '4',
+            title: 'L4 • Sky Roof Deck',
+            sub: 'Louver Pergola & Spiral',
+          },
+          ...FLOOR_SCRUB_SEGMENTS.slice(1),
+        ]
+      : FLOOR_SCRUB_SEGMENTS;
+    const activeSliceIdx = scrubSegments.findIndex((s) => s.id === focusPreset);
     const activeMeta =
-      FLOOR_SCRUB_SEGMENTS.find((s) => s.id === focusPreset) ||
+      scrubSegments.find((s) => s.id === focusPreset) ||
       FLOOR_PRESETS.find((f) => f.id === focusPreset) ||
-      FLOOR_SCRUB_SEGMENTS[0];
+      scrubSegments[0];
     const showBadge =
       side === 'right' ? scrubCalloutVisible || focusPreset !== 'all' : scrubCalloutVisible;
 
@@ -308,7 +337,7 @@ export const StorybookUI: React.FC = () => {
               scrubHideTimerRef.current = null;
             }
             setScrubCalloutVisible(true);
-            const next = resolveScrubPresetFromY(e.currentTarget, e.clientY);
+            const next = resolveScrubPresetFromY(e.currentTarget, e.clientY, scrubSegments);
             scrubSessionRef.current = {
               active: true,
               startPreset: focusPreset,
@@ -326,7 +355,7 @@ export const StorybookUI: React.FC = () => {
           onPointerMove={(e) => {
             if (!scrubSessionRef.current.active) return;
             e.stopPropagation();
-            const next = resolveScrubPresetFromY(e.currentTarget, e.clientY);
+            const next = resolveScrubPresetFromY(e.currentTarget, e.clientY, scrubSegments);
             if (next !== scrubSessionRef.current.lastPreset) {
               scrubSessionRef.current.moved = true;
               scrubSessionRef.current.lastPreset = next;
@@ -379,9 +408,9 @@ export const StorybookUI: React.FC = () => {
             />
           )}
 
-          {FLOOR_SCRUB_SEGMENTS.map((seg, idx) => {
+          {scrubSegments.map((seg, idx) => {
             const active = focusPreset === seg.id;
-            const prevActive = idx > 0 && focusPreset === FLOOR_SCRUB_SEGMENTS[idx - 1].id;
+            const prevActive = idx > 0 && focusPreset === scrubSegments[idx - 1].id;
             return (
               <React.Fragment key={seg.id}>
                 <button
@@ -420,11 +449,6 @@ export const StorybookUI: React.FC = () => {
   const selectedDevice = SMART_DEVICES.find((d) => d.id === selectedDeviceId) || null;
   const layoutItems = useLayoutStore((s) => s.items);
   const updateLayoutItem = useLayoutStore((s) => s.updateItem);
-  const inspoPreset = useLayoutStore((s) => s.inspoPreset) ?? 'off';
-  const inspoToggles = useLayoutStore((s) => s.inspoToggles) ?? INSPO_PRESET_TOGGLES.off;
-  const setInspoPreset = useLayoutStore((s) => s.setInspoPreset);
-  const toggleInspoModule = useLayoutStore((s) => s.toggleInspoModule);
-  const inspoActive = hasAnyInspoToggle(inspoToggles);
   const inspoParentGroupRef = useRef<'life' | 'system'>('system');
 
   const handleSecretHouseIconTap = () => {
@@ -450,11 +474,18 @@ export const StorybookUI: React.FC = () => {
     jumpPreset: CameraFocusPreset;
   }[] = [
     {
+      key: 'skyDeckOnL3',
+      title: 'Top-of-L3 Sky Deck + Louvered Pergola + Spiral',
+      badge: '+628 sf • 0 FAR',
+      desc: "Y=24' pedestal deck, 2.7' privacy setback, bioclimatic sun louvers, West ZipScreen, wet bar & 2-story spiral",
+      jumpPreset: 'skydeck',
+    },
+    {
       key: 'steppedL3AndRoofDeck',
-      title: 'Master Suite (2nd Bath) + Bay Office + Roof Deck',
+      title: 'Master Suite (2nd Bath) + Bay Office + L3 Terrace',
       badge: '+293 sf • 0.72 FAR',
-      desc: "Master w/ private en-suite bath, Sam's top-floor Bay office, 2 kids' rooms & 269 sf Y=16' roof deck",
-      jumpPreset: 'roofdeck',
+      desc: "Master w/ private en-suite bath, Sam's top-floor Bay office, 2 kids' rooms & 269 sf Y=16' walk-out terrace",
+      jumpPreset: 'floor3',
     },
     {
       key: 'openPeninsulaKitchen',
@@ -483,6 +514,12 @@ export const StorybookUI: React.FC = () => {
     const estGla = 1650 + (inspoToggles.steppedL3AndRoofDeck ? 293 : 0);
     const estFar = (estGla / 2700).toFixed(2);
     const bedBath = inspoToggles.steppedL3AndRoofDeck ? '4BR + Office / 3BA' : '3BR / 2BA';
+    const skyDeckSf = inspoToggles.skyDeckOnL3
+      ? inspoToggles.steppedL3AndRoofDeck
+        ? 628
+        : 399
+      : 0;
+    const totalRoofDeckSf = skyDeckSf + (inspoToggles.steppedL3AndRoofDeck ? 269 : 0);
 
     return (
       <div className="space-y-3 text-xs">
@@ -490,11 +527,11 @@ export const StorybookUI: React.FC = () => {
         <div className="p-2.5 rounded-xl bg-[#eef4f8] border-[1.5px] border-[#2b221c] flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-[10px] font-bold uppercase tracking-wider text-[#3b5d78]">
-              Brisbane R-1 Envelope Check (2,700 sf Lot)
+              Brisbane R-1 Stepped-Lot Check (BMC §17.02.400)
             </div>
             <div className="font-bold text-[#2b221c] mt-0.5">
-              {estGla.toLocaleString()} sq ft GLA • {bedBath}
-              {inspoToggles.steppedL3AndRoofDeck ? ' + 269 sf Bay Roof Deck' : ''}
+              {estGla.toLocaleString()} sf GLA • {bedBath}
+              {totalRoofDeckSf > 0 ? ` + ${totalRoofDeckSf} sf Roof Decks` : ''}
             </div>
           </div>
           <div className="text-right font-mono-tech text-[10px]">
@@ -502,7 +539,11 @@ export const StorybookUI: React.FC = () => {
               FAR {estFar} ≤ 0.72
             </div>
             <div className="text-[#52606d] mt-0.5">
-              {inspoToggles.steppedL3AndRoofDeck ? "Deck Rail 19.3' < 30' Cap" : 'Within Existing Shell'}
+              {inspoToggles.skyDeckOnL3
+                ? "Pergola 24'–28.5' < 30' Cap"
+                : inspoToggles.steppedL3AndRoofDeck
+                ? "Deck Rail 19.3' < 30' Cap"
+                : 'Within Existing Shell'}
             </div>
           </div>
         </div>
@@ -540,10 +581,10 @@ export const StorybookUI: React.FC = () => {
                   onClick={() => {
                     setInspoPreset(p.id);
                     if (p.id === 'forever') {
-                      setFocusPreset('all', { preserveOrbit: true });
+                      setFocusPreset('skydeck');
                     } else if (p.id === 'phase1') {
                       setFocusPreset('floor2', { preserveOrbit: true });
-                    } else if (focusPreset === 'roofdeck') {
+                    } else if (focusPreset === 'roofdeck' || focusPreset === 'skydeck') {
                       setFocusPreset('all', { preserveOrbit: true });
                     }
                   }}
@@ -640,9 +681,12 @@ export const StorybookUI: React.FC = () => {
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
+                  ...(inspoToggles.skyDeckOnL3
+                    ? ([{ id: 'skydeck', label: '✦ L4 Sky Deck' }] as const)
+                    : []),
                   ...(inspoToggles.steppedL3AndRoofDeck
                     ? ([
-                        { id: 'roofdeck', label: '✦ Bay Roof Deck' },
+                        { id: 'roofdeck', label: 'L3 Front Terrace' },
                         { id: 'floor3', label: 'Master + Bay Office' },
                       ] as const)
                     : []),
@@ -761,7 +805,9 @@ export const StorybookUI: React.FC = () => {
   }, []);
 
   const activeLightsCount = SMART_DEVICES.filter(
-    (d) => (d.domain === 'light' || d.domain === 'switch') && entities[d.id]?.state === 'on'
+    (d) =>
+      (d.domain === 'light' || (d.domain === 'switch' && d.category === 'lighting')) &&
+      entities[d.id]?.state === 'on'
   ).length;
   const lockState = entities['lock.entry_way_encode_plus']?.state || 'locked';
   const garageState = entities['cover.garage_door']?.state || 'closed';
@@ -821,31 +867,91 @@ export const StorybookUI: React.FC = () => {
         </div>
 
         {/* Interactive Controls by Domain */}
-        {(selectedDevice.domain === 'light' || selectedDevice.domain === 'switch') && (
+        {(selectedDevice.domain === 'light' || selectedDevice.domain === 'switch') && (() => {
+          const isDehum = selectedDevice.id === GARAGE_DEHUMIDIFIER_ID;
+          const dehumPower = Number(entities['sensor.dehumidifier_garage_power']?.state);
+          const dehumWatts = Number.isFinite(dehumPower) ? Math.round(dehumPower) : null;
+          const dehumRunning =
+            isDehum &&
+            selectedEntity.state === 'on' &&
+            (entities['binary_sensor.garage_dehumidifier_running']?.state === 'on' ||
+              (dehumWatts !== null && dehumWatts > 150));
+          const isConfirming = guardConfirmId === selectedDevice.id;
+          return (
           <div className="p-3 rounded-xl bg-[#f8f0df] border border-[#2b221c] space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="font-bold">
-                Power State:{' '}
-                <span
-                  className={
-                    selectedEntity.state === 'on' ? 'text-[#d9653b]' : 'text-[#6e5d4f]'
-                  }
-                >
-                  {selectedEntity.state.toUpperCase()}
-                </span>
+                {isDehum ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Droplets
+                      className={`w-3.5 h-3.5 ${
+                        dehumRunning
+                          ? 'text-[#2b8fa3]'
+                          : selectedEntity.state === 'on'
+                          ? 'text-[#5b9269]'
+                          : 'text-[#6e5d4f]'
+                      }`}
+                    />
+                    <span
+                      className={
+                        dehumRunning
+                          ? 'text-[#1c6475]'
+                          : selectedEntity.state === 'on'
+                          ? 'text-[#3a6b48]'
+                          : 'text-[#6e5d4f]'
+                      }
+                    >
+                      {selectedEntity.state !== 'on'
+                        ? 'PLUG OFF'
+                        : dehumRunning
+                        ? `RUNNING${dehumWatts !== null ? ` • ${dehumWatts}W` : ''}`
+                        : 'STANDBY'}
+                    </span>
+                  </span>
+                ) : (
+                  <>
+                    Power State:{' '}
+                    <span
+                      className={
+                        selectedEntity.state === 'on' ? 'text-[#d9653b]' : 'text-[#6e5d4f]'
+                      }
+                    >
+                      {selectedEntity.state.toUpperCase()}
+                    </span>
+                  </>
+                )}
               </span>
               <button
-                onClick={() => toggleDevice(selectedDevice.id)}
+                onClick={() =>
+                  selectedDevice.guarded
+                    ? handleGuardedAction(selectedDevice.id)
+                    : toggleDevice(selectedDevice.id)
+                }
                 className={`px-3.5 py-1.5 rounded-full font-bold flex items-center gap-1.5 cursor-pointer border-[1.5px] border-[#2b221c] shadow-[2px_2px_0px_#2b221c] ${
-                  selectedEntity.state === 'on'
-                    ? 'bg-[#f4b942] text-[#2b221c]'
+                  isConfirming
+                    ? 'bg-[#d9482b] text-white'
+                    : selectedEntity.state === 'on'
+                    ? isDehum
+                      ? 'bg-[#d9f3f8] text-[#1c6475]'
+                      : 'bg-[#f4b942] text-[#2b221c]'
                     : 'bg-[#fffdf7] text-[#2b221c]'
                 }`}
               >
                 <Power className="w-3.5 h-3.5" />
-                <span>{selectedEntity.state === 'on' ? 'Turn Off' : 'Turn On'}</span>
+                <span>
+                  {isConfirming
+                    ? `Confirm ${selectedEntity.state === 'on' ? 'Off' : 'On'}`
+                    : selectedEntity.state === 'on'
+                    ? 'Turn Off'
+                    : 'Turn On'}
+                </span>
               </button>
             </div>
+            {isDehum && (
+              <div className="text-[10.5px] text-[#6e5d4f]">
+                Auto-managed at 55% RH on unit • Plug stays ON after power outages (2-tap guarded off)
+              </div>
+            )}
 
             {selectedDevice.domain === 'light' &&
               (entitySupportsBrightness(selectedEntity) ? (
@@ -883,7 +989,8 @@ export const StorybookUI: React.FC = () => {
                 </div>
               ))}
           </div>
-        )}
+          );
+        })()}
 
         {/* Motorized Window Blinds / Shades (Non-Guarded Cover) */}
         {selectedDevice.domain === 'cover' &&
@@ -1629,20 +1736,36 @@ export const StorybookUI: React.FC = () => {
             <div className="grid grid-cols-2 gap-1.5">
               {selectedDevice.relatedEntities.map((rel) => {
                 const rEnt = entities[rel.entityId];
-                const val = rEnt ? rEnt.state : '—';
-                const hot = val === 'on';
+                const rawVal = rEnt ? rEnt.state : '—';
+                const numVal = Number(rawVal);
+                const isNum = rawVal !== '—' && rawVal !== '' && Number.isFinite(numVal);
+                let displayVal = `${rawVal}${rawVal !== '—' && rawVal !== 'unknown' && rawVal !== 'unavailable' ? rel.unit || '' : ''}`;
+                if (rel.entityId === 'binary_sensor.garage_dehumidifier_running') {
+                  displayVal = rawVal === 'on' ? 'Running' : rawVal === 'off' ? 'Idle' : rawVal;
+                } else if (isNum && rel.unit === 'h') {
+                  displayVal =
+                    numVal < 1
+                      ? `${Math.max(0, Math.round(numVal * 60))}m`
+                      : `${numVal.toFixed(1)}h`;
+                } else if (isNum && rel.unit === 'kWh') {
+                  displayVal = `${numVal.toFixed(2)} kWh`;
+                } else if (isNum && rel.unit === 'W') {
+                  displayVal = `${numVal >= 10 ? Math.round(numVal) : numVal.toFixed(1)}W`;
+                }
+                const hot = rawVal === 'on';
                 return (
                   <div
                     key={rel.entityId}
                     className={`px-2.5 py-1.5 rounded-lg border border-[#2b221c] flex items-center justify-between ${
-                      hot ? 'bg-[#ffe2d9] font-bold' : 'bg-[#f8f0df]'
+                      hot
+                        ? rel.entityId === 'binary_sensor.garage_dehumidifier_running'
+                          ? 'bg-[#d9f3f8] font-bold'
+                          : 'bg-[#ffe2d9] font-bold'
+                        : 'bg-[#f8f0df]'
                     }`}
                   >
                     <span className="text-[#6e5d4f] truncate">{rel.label}</span>
-                    <span className="font-mono-tech font-semibold">
-                      {val}
-                      {rel.unit || ''}
-                    </span>
+                    <span className="font-mono-tech font-semibold">{displayVal}</span>
                   </div>
                 );
               })}
@@ -2034,6 +2157,7 @@ export const StorybookUI: React.FC = () => {
                 (fp) =>
                   fp.id === 'front' ||
                   fp.id === 'decks' ||
+                  (fp.id === 'skydeck' && inspoToggles.skyDeckOnL3) ||
                   (fp.id === 'roofdeck' && inspoToggles.steppedL3AndRoofDeck)
               ).map((fp) => {
                 const active = focusPreset === fp.id;
@@ -2166,8 +2290,24 @@ export const StorybookUI: React.FC = () => {
                       </div>
                       {SMART_DEVICES.filter((d) => d.floor === fl).map((dev) => {
                         const st = entities[dev.id]?.state || 'off';
+                        const isDehum = dev.id === GARAGE_DEHUMIDIFIER_ID;
+                        const dehumW = Number(entities['sensor.dehumidifier_garage_power']?.state);
+                        const dehumRun =
+                          isDehum &&
+                          st === 'on' &&
+                          (entities['binary_sensor.garage_dehumidifier_running']?.state === 'on' ||
+                            (Number.isFinite(dehumW) && dehumW > 150));
                         const active =
                           st === 'on' || st === 'playing' || st === 'open' || st === 'unlocked';
+                        const badgeText = isDehum
+                          ? st !== 'on'
+                            ? 'off'
+                            : dehumRun && Number.isFinite(dehumW)
+                            ? `${Math.round(dehumW)}W`
+                            : dehumRun
+                            ? 'running'
+                            : 'standby'
+                          : st;
                         return (
                           <button
                             key={dev.id}
@@ -2184,12 +2324,14 @@ export const StorybookUI: React.FC = () => {
                             <div className="flex items-center gap-1.5">
                               <span
                                 className={`px-2 py-0.5 rounded-full font-mono-tech text-[10px] font-bold ${
-                                  active
+                                  dehumRun
+                                    ? 'bg-[#d9f3f8] text-[#1c6475]'
+                                    : active
                                     ? 'bg-[#f4b942] text-[#2b221c]'
                                     : 'bg-[#fffdf7] text-[#6e5d4f]'
                                 }`}
                               >
-                                {st}
+                                {badgeText}
                               </span>
                               <ChevronRight className="w-3.5 h-3.5 text-[#6e5d4f]" />
                             </div>
@@ -2356,7 +2498,11 @@ export const StorybookUI: React.FC = () => {
 
         const filteredControlDevices =
           mobileControlGroup === 'lights'
-            ? SMART_DEVICES.filter((d) => d.domain === 'light' || d.domain === 'switch')
+            ? SMART_DEVICES.filter(
+                (d) =>
+                  d.domain === 'light' ||
+                  (d.domain === 'switch' && d.category === 'lighting')
+              )
             : mobileControlGroup === 'security'
             ? SMART_DEVICES.filter((d) => d.domain === 'lock' || d.domain === 'cover')
             : mobileControlGroup === 'cameras'
@@ -2366,6 +2512,9 @@ export const StorybookUI: React.FC = () => {
               ]
             : mobileControlGroup === 'vac_media'
             ? [
+                ...SMART_DEVICES.filter(
+                  (d) => d.domain === 'switch' && d.category !== 'lighting'
+                ),
                 ...SMART_DEVICES.filter((d) => d.domain === 'vacuum'),
                 ...SMART_DEVICES.filter((d) => d.domain === 'media_player'),
                 ...SMART_DEVICES.filter(
@@ -2514,6 +2663,40 @@ export const StorybookUI: React.FC = () => {
                     {/* -------- TAB 1: ANGLES / VIEWS (4 clean 2×2 Camera & Cutaway tiles; floors live on the thumb scrubber!) -------- */}
                     {mobileTab === 'views' && (
                       <>
+                        {inspoToggles.skyDeckOnL3 && (
+                          <button
+                            onClick={() => {
+                              setFocusPreset('skydeck');
+                              setMobileTab(null);
+                            }}
+                            className={`w-full p-2.5 rounded-xl border-[1.5px] border-[#2b221c] text-left flex items-center justify-between cursor-pointer transition ${
+                              focusPreset === 'skydeck'
+                                ? 'bg-[#2b221c] text-[#fffdf7] shadow-[2px_2px_0px_#d9653b]'
+                                : 'bg-[#fdf3dc] active:bg-[#efe3ca] text-[#2b221c] shadow-[2px_2px_0px_#2b221c]'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <Sparkles
+                                className={`w-4 h-4 ${
+                                  focusPreset === 'skydeck' ? 'text-[#f4b942]' : 'text-[#d9653b]'
+                                }`}
+                              />
+                              <div>
+                                <div className="font-bold text-[12.5px] leading-tight">
+                                  L4 Sky Roof Deck
+                                </div>
+                                <div
+                                  className={`text-[10px] ${
+                                    focusPreset === 'skydeck' ? 'text-[#e6cfb0]' : 'text-[#6e5d4f]'
+                                  }`}
+                                >
+                                  Louvered Pergola, Wet Bar &amp; 2-Story Spiral
+                                </div>
+                              </div>
+                            </div>
+                            <ChevronRight className="w-4 h-4 shrink-0" />
+                          </button>
+                        )}
                         <div className="grid grid-cols-2 gap-2">
                           <button
                             onClick={() => {
@@ -2777,7 +2960,8 @@ export const StorybookUI: React.FC = () => {
                             {filteredControlDevices.map((dev) => {
                               const st = entities[dev.id]?.state || 'off';
                               const isLightOrSwitch =
-                                dev.domain === 'light' || dev.domain === 'switch';
+                                !dev.guarded &&
+                                (dev.domain === 'light' || dev.domain === 'switch');
                               const isToggleable =
                                 isLightOrSwitch || dev.domain === 'media_player';
                               const isVac = dev.domain === 'vacuum';
@@ -2974,26 +3158,53 @@ export const StorybookUI: React.FC = () => {
                                       </button>
                                     </div>
                                   ) : (
-                                    <button
-                                      onClick={() => selectDevice(dev.id)}
-                                      className={`min-h-[34px] px-2.5 py-1 rounded-full font-mono-tech font-bold text-[10.5px] border border-[#2b221c] flex items-center gap-1 cursor-pointer shrink-0 ${
-                                        active
-                                          ? 'bg-[#ffe2d9] text-[#9e2c13]'
-                                          : 'bg-[#fffdf7] text-[#2b221c]'
-                                      }`}
-                                    >
-                                      <span>
-                                        {dev.id === RIVIAN_DEVICE_ID && Number.isFinite(Number(st))
-                                          ? `${Math.round(Number(st))}%${
-                                              entities['binary_sensor.driveway_slider_charging_status']
-                                                ?.state === 'on'
-                                                ? ' ⚡'
-                                                : ''
-                                            }`
-                                          : st}
-                                      </span>
-                                      <ChevronRight className="w-3 h-3" />
-                                    </button>
+                                    (() => {
+                                      const isDehum = dev.id === GARAGE_DEHUMIDIFIER_ID;
+                                      const dehumW = Number(
+                                        entities['sensor.dehumidifier_garage_power']?.state
+                                      );
+                                      const dehumRun =
+                                        isDehum &&
+                                        st === 'on' &&
+                                        (entities['binary_sensor.garage_dehumidifier_running']
+                                          ?.state === 'on' ||
+                                          (Number.isFinite(dehumW) && dehumW > 150));
+                                      const labelText = isDehum
+                                        ? st !== 'on'
+                                          ? 'OFF'
+                                          : dehumRun && Number.isFinite(dehumW)
+                                          ? `${Math.round(dehumW)}W`
+                                          : dehumRun
+                                          ? 'Running'
+                                          : 'Standby'
+                                        : dev.id === RIVIAN_DEVICE_ID && Number.isFinite(Number(st))
+                                        ? `${Math.round(Number(st))}%${
+                                            entities['binary_sensor.driveway_slider_charging_status']
+                                              ?.state === 'on'
+                                              ? ' ⚡'
+                                              : ''
+                                          }`
+                                        : st;
+                                      return (
+                                        <button
+                                          onClick={() => selectDevice(dev.id)}
+                                          className={`min-h-[34px] px-2.5 py-1 rounded-full font-mono-tech font-bold text-[10.5px] border border-[#2b221c] flex items-center gap-1 cursor-pointer shrink-0 ${
+                                            isDehum
+                                              ? dehumRun
+                                                ? 'bg-[#d9f3f8] text-[#1c6475]'
+                                                : st === 'on'
+                                                ? 'bg-[#edf5ee] text-[#3a6b48]'
+                                                : 'bg-[#fffdf7] text-[#6e5d4f]'
+                                              : active
+                                              ? 'bg-[#ffe2d9] text-[#9e2c13]'
+                                              : 'bg-[#fffdf7] text-[#2b221c]'
+                                          }`}
+                                        >
+                                          <span>{labelText}</span>
+                                          <ChevronRight className="w-3 h-3" />
+                                        </button>
+                                      );
+                                    })()
                                   )}
                                 </div>
                               );
@@ -3766,15 +3977,22 @@ export const StorybookUI: React.FC = () => {
               </span>
             </button>
 
-            {inspoToggles.steppedL3AndRoofDeck && (
+            {(inspoToggles.skyDeckOnL3 || inspoToggles.steppedL3AndRoofDeck) && (
               <button
                 type="button"
-                onClick={() =>
-                  setFocusPreset(focusPreset === 'roofdeck' ? 'all' : 'roofdeck')
-                }
+                onClick={() => {
+                  const targetDeck: CameraFocusPreset = inspoToggles.skyDeckOnL3
+                    ? 'skydeck'
+                    : 'roofdeck';
+                  setFocusPreset(focusPreset === targetDeck ? 'all' : targetDeck);
+                }}
                 className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-[#3b5d78] hover:brightness-110 text-white font-bold text-[10.5px] cursor-pointer shrink-0"
               >
-                {focusPreset === 'roofdeck' ? 'Whole House' : 'Roof Deck'}
+                {focusPreset === 'skydeck' || focusPreset === 'roofdeck'
+                  ? 'Whole House'
+                  : inspoToggles.skyDeckOnL3
+                  ? 'L4 Sky Deck'
+                  : 'Roof Deck'}
               </button>
             )}
 
@@ -3797,7 +4015,7 @@ export const StorybookUI: React.FC = () => {
               type="button"
               onClick={() => {
                 setInspoPreset('off');
-                if (focusPreset === 'roofdeck') {
+                if (focusPreset === 'roofdeck' || focusPreset === 'skydeck') {
                   setFocusPreset('all', { preserveOrbit: true });
                 }
               }}

@@ -22,6 +22,7 @@ const PRESET_VIEWS: Record<
   floor1: { pos: [36, 26, 60], target: [1, 3.5, 27], zoom: 15.2 },
   decks: { pos: [-42, 34, -68], target: [0.5, 9.5, -35], zoom: 16.5 },
   roofdeck: { pos: [30, 31, 56], target: [0.5, 17.5, 16.5], zoom: 20.5 },
+  skydeck: { pos: [-38, 43, 44], target: [-0.5, 25.5, -6.5], zoom: 15.6 },
 };
 
 const CameraRig: React.FC<{ controlsRef: React.RefObject<OrbitControlsImpl | null> }> = ({
@@ -36,6 +37,7 @@ const CameraRig: React.FC<{ controlsRef: React.RefObject<OrbitControlsImpl | nul
   const activeFloor = useLayoutStore((s) => s.activeFloor);
   const topDownPlan = useLayoutStore((s) => s.topDownPlan);
   const steppedL3 = useLayoutStore((s) => Boolean(s.inspoToggles?.steppedL3AndRoofDeck));
+  const skyDeck = useLayoutStore((s) => Boolean(s.inspoToggles?.skyDeckOnL3));
   const garageStair = useLayoutStore((s) => Boolean(s.inspoToggles?.garageInteriorStair));
 
   const { camera, size } = useThree();
@@ -67,16 +69,21 @@ const CameraRig: React.FC<{ controlsRef: React.RefObject<OrbitControlsImpl | nul
     }
 
     const p =
-      focusPreset === 'floor3' && steppedL3
+      focusPreset === 'all' && skyDeck
+        ? { pos: [54, 46, 70] as [number, number, number], target: [0, 8.2, 5] as [number, number, number], zoom: 9.5 }
+        : focusPreset === 'skydeck' && !steppedL3
+        ? { pos: [-36, 42, 34] as [number, number, number], target: [-0.5, 25.5, -11.5] as [number, number, number], zoom: 17.2 }
+        : focusPreset === 'floor3' && steppedL3
         ? { pos: [40, 38, 46] as [number, number, number], target: [0, 17, -1] as [number, number, number], zoom: 14.2 }
         : focusPreset === 'floor1' && garageStair
         ? { pos: [-30, 34, 52] as [number, number, number], target: [2.5, 4.0, 14.0] as [number, number, number], zoom: 15.0 }
         : PRESET_VIEWS[focusPreset];
-    const targetY = p.target[1] + (exploded && focusPreset === 'all' ? 9 : 0);
+    const targetY = p.target[1] + (exploded && focusPreset === 'all' ? 12 : 0);
     desiredTarget.current.set(p.target[0], targetY, p.target[2]);
 
     const isSlicePreset =
       focusPreset === 'all' ||
+      focusPreset === 'skydeck' ||
       focusPreset === 'floor3' ||
       focusPreset === 'floor2' ||
       focusPreset === 'floor1';
@@ -100,7 +107,7 @@ const CameraRig: React.FC<{ controlsRef: React.RefObject<OrbitControlsImpl | nul
       desiredPos.current.set(...p.pos);
     }
 
-    const baseZoom = exploded && focusPreset === 'all' ? 8.8 : p.zoom;
+    const baseZoom = exploded && focusPreset === 'all' ? (skyDeck ? 7.4 : 8.8) : p.zoom;
     desiredZoom.current = baseZoom * viewportZoomScale;
     animTimer.current = 0.85;
   }, [
@@ -114,6 +121,7 @@ const CameraRig: React.FC<{ controlsRef: React.RefObject<OrbitControlsImpl | nul
     activeFloor,
     topDownPlan,
     steppedL3,
+    skyDeck,
     garageStair,
     viewportZoomScale,
   ]);

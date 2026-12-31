@@ -341,14 +341,16 @@ const createLayoutStore = () =>
             devicePositions: structuredClone(cur.devicePositions),
           };
     const nextToggles: InspoToggles = {
+      ...INSPO_PRESET_TOGGLES.off,
       ...cur.inspoToggles,
-      [key]: !cur.inspoToggles[key],
+      [key]: !cur.inspoToggles?.[key],
     };
     const nextActive = hasAnyInspoToggle(nextToggles);
     const matchesPreset = (p: Exclude<InspoPresetId, 'custom'>) => {
       const ref = INSPO_PRESET_TOGGLES[p];
       return (
         ref.steppedL3AndRoofDeck === nextToggles.steppedL3AndRoofDeck &&
+        ref.skyDeckOnL3 === nextToggles.skyDeckOnL3 &&
         ref.openPeninsulaKitchen === nextToggles.openPeninsulaKitchen &&
         ref.garageInteriorStair === nextToggles.garageInteriorStair &&
         ref.gardenPlayroomAndWfh === nextToggles.gardenPlayroomAndWfh
@@ -813,23 +815,47 @@ const createLayoutStore = () =>
 }));
 
 type LayoutStoreHook = ReturnType<typeof createLayoutStore>;
-const LAYOUT_STORE_GLOBAL_KEY = '__storybook_layout_store_v2__';
+const LAYOUT_STORE_GLOBAL_KEY = '__storybook_layout_store_v3__';
+const PREV_V2_STORE_KEY = '__storybook_layout_store_v2__';
 const LEGACY_LAYOUT_STORE_KEY = '__storybook_layout_store__';
 const globalLayoutScope = globalThis as typeof globalThis & {
   [LAYOUT_STORE_GLOBAL_KEY]?: LayoutStoreHook;
+  [PREV_V2_STORE_KEY]?: LayoutStoreHook;
   [LEGACY_LAYOUT_STORE_KEY]?: LayoutStoreHook;
 };
 
 function resolveOrUpgradeLayoutStore(): LayoutStoreHook {
   const existing = globalLayoutScope[LAYOUT_STORE_GLOBAL_KEY];
-  if (existing && typeof existing.getState().setInspoPreset === 'function') {
+  if (
+    existing &&
+    typeof existing.getState().setInspoPreset === 'function' &&
+    typeof existing.getState().inspoToggles?.skyDeckOnL3 === 'boolean'
+  ) {
     return existing;
   }
   const fresh = createLayoutStore();
-  const legacy = existing || globalLayoutScope[LEGACY_LAYOUT_STORE_KEY];
+  const legacy =
+    existing ||
+    globalLayoutScope[PREV_V2_STORE_KEY] ||
+    globalLayoutScope[LEGACY_LAYOUT_STORE_KEY];
   if (legacy) {
     const prev = legacy.getState();
     if (prev?.loaded) {
+      const prevPreset = prev.inspoPreset ?? 'off';
+      const migratedToggles: InspoToggles = {
+        ...INSPO_PRESET_TOGGLES.off,
+        ...(prev.inspoToggles || {}),
+        ...(prevPreset === 'forever' ? { skyDeckOnL3: true } : {}),
+      };
+      const baseSnap = prev.realSnapshot || {
+        rooms: prev.rooms,
+        items: prev.items,
+        hangingStrands: prev.hangingStrands,
+        devicePositions: prev.devicePositions,
+      };
+      const derived = hasAnyInspoToggle(migratedToggles)
+        ? buildFutureLayout(baseSnap, migratedToggles)
+        : baseSnap;
       fresh.setState({
         loaded: prev.loaded,
         editMode: prev.editMode,
@@ -837,10 +863,10 @@ function resolveOrUpgradeLayoutStore(): LayoutStoreHook {
         fullWallsInEdit: prev.fullWallsInEdit,
         topDownPlan: prev.topDownPlan,
         snapStep: prev.snapStep,
-        rooms: prev.rooms,
-        items: prev.items,
-        hangingStrands: prev.hangingStrands,
-        devicePositions: prev.devicePositions,
+        inspoPreset: prevPreset,
+        inspoToggles: migratedToggles,
+        realSnapshot: hasAnyInspoToggle(migratedToggles) ? baseSnap : null,
+        ...derived,
       });
     }
   }

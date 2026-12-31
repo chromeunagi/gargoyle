@@ -12,6 +12,14 @@ export interface InspoToggles {
    * - Central Gallery Hall walking out to a 24' × 11.2' (269 sq ft) Y=16' SF Bay-View Roof Terrace
    */
   steppedL3AndRoofDeck: boolean;
+  /**
+   * Level-4 Top-of-3rd-Story Sky Deck (Y = 24.15', 0 FAR, < 30' sloped hillside height cap!):
+   * - 628 sq ft Bison-pedestal paver deck w/ 2.7' East/West neighbor-privacy gravel & planter setback
+   * - Motorized bioclimatic louvered cedar/bronze sun pergola (Y = 31.7') + West solar-mesh ZipScreen
+   * - 36" consolidated cedar & soapstone wet-bar / beverage fridge over SW wet stack
+   * - Extended 2-story rear-East spiral staircase (Y = 16' -> 24.15') + cantilevered arrival bridge
+   */
+  skyDeckOnL3: boolean;
   /** Removes Level 2 x=-0.5 Kitchen box wall -> 9' Waterfall Peninsula + 3 Oak Barstools + West Clerestory */
   openPeninsulaKitchen: boolean;
   /** Dry indoor 13-step Laundry/Mudroom-to-Garage Staircase (West wall into rear-right of garage) + NACS EV Charger */
@@ -23,18 +31,21 @@ export interface InspoToggles {
 export const INSPO_PRESET_TOGGLES: Record<Exclude<InspoPresetId, 'custom'>, InspoToggles> = {
   off: {
     steppedL3AndRoofDeck: false,
+    skyDeckOnL3: false,
     openPeninsulaKitchen: false,
     garageInteriorStair: false,
     gardenPlayroomAndWfh: false,
   },
   phase1: {
     steppedL3AndRoofDeck: false,
+    skyDeckOnL3: false,
     openPeninsulaKitchen: true,
     garageInteriorStair: true,
     gardenPlayroomAndWfh: false,
   },
   forever: {
     steppedL3AndRoofDeck: true,
+    skyDeckOnL3: true,
     openPeninsulaKitchen: true,
     garageInteriorStair: true,
     gardenPlayroomAndWfh: true,
@@ -48,6 +59,7 @@ export function hasAnyInspoToggle(t?: InspoToggles | null): boolean {
   if (!t) return false;
   return Boolean(
     t.steppedL3AndRoofDeck ||
+      t.skyDeckOnL3 ||
       t.openPeninsulaKitchen ||
       t.garageInteriorStair ||
       t.gardenPlayroomAndWfh
@@ -1109,30 +1121,32 @@ export function buildFutureLayout(
       }
     );
 
-    // Overhead warm bistro string lights spanning the Rooftop Terrace pergola!
-    hangingStrands = [
-      ...hangingStrands,
-      {
-        id: 'inspo-strand-roof-1',
-        label: 'Rooftop Pergola Bistro Strand 1',
-        entityId: 'switch.tp_link_smart_plug_0d7a_driveway_string_lights',
-        floor: 3,
-        start: [1.7, 7.45, 12.3],
-        end: [11.2, 7.45, 19.2],
-        sag: 0.65,
-        bulbs: 7,
-      },
-      {
-        id: 'inspo-strand-roof-2',
-        label: 'Rooftop Pergola Bistro Strand 2',
-        entityId: 'switch.tp_link_smart_plug_0d7a_driveway_string_lights',
-        floor: 3,
-        start: [11.2, 7.45, 12.3],
-        end: [1.7, 7.45, 19.2],
-        sag: 0.65,
-        bulbs: 7,
-      },
-    ];
+    // Overhead warm bistro string lights spanning the Y=16' terrace pergola (when L4 Sky Deck isn't moving the pergola up to Y=24'!)
+    if (!toggles.skyDeckOnL3) {
+      hangingStrands = [
+        ...hangingStrands,
+        {
+          id: 'inspo-strand-roof-1',
+          label: 'Rooftop Pergola Bistro Strand 1',
+          entityId: 'switch.tp_link_smart_plug_0d7a_driveway_string_lights',
+          floor: 3,
+          start: [1.7, 7.45, 12.3],
+          end: [11.2, 7.45, 19.2],
+          sag: 0.65,
+          bulbs: 7,
+        },
+        {
+          id: 'inspo-strand-roof-2',
+          label: 'Rooftop Pergola Bistro Strand 2',
+          entityId: 'switch.tp_link_smart_plug_0d7a_driveway_string_lights',
+          floor: 3,
+          start: [11.2, 7.45, 12.3],
+          end: [1.7, 7.45, 19.2],
+          sag: 0.65,
+          bulbs: 7,
+        },
+      ];
+    }
 
     // Align Level 3 smart devices cleanly into Master Suite (West) and Sam's Bay-View Sky Office (Front-East)!
     devicePositions['cover.ble_roller_v2_curtain'] = [-6.9, 3.8, 11.68];
@@ -1175,10 +1189,37 @@ export function buildFutureLayout(
           name: 'Bay-View Rooftop Terrace + Rear Deck',
           bounds: [-11.8, 11.8, 12.0, 23.2],
           center: [0, 2, 17.6],
-          description: "24' × 11.2' walk-out North SF Bay-view roof deck at Y=16' with cedar pergola & firepit",
+          description: "24' × 11.2' walk-out North SF Bay-view roof deck at Y=16' + rear spiral terrace",
         };
       }
       return r;
+    });
+  }
+
+  // ============================================================================
+  // 5. LEVEL-4 TOP-OF-3RD-STORY SKY DECK + EXTENDED 2-STORY REAR SPIRAL STAIR
+  // ============================================================================
+  if (toggles.skyDeckOnL3) {
+    const lowerSpiral =
+      base.items.find((it) => it.id === 'yard-spiral-staircase') ||
+      base.items.find((it) => it.kind === 'spiral_staircase');
+    const sx = lowerSpiral ? lowerSpiral.pos[0] : -12.0;
+    const sz = lowerSpiral ? lowerSpiral.pos[2] : -29.0;
+    const sRotY = lowerSpiral ? lowerSpiral.rotY : 15;
+    const sFlipped = lowerSpiral ? Boolean(lowerSpiral.flipped) : true;
+
+    items.push({
+      id: 'inspo-l3-sky-spiral',
+      kind: 'spiral_staircase',
+      label: 'Extended Upper Spiral Staircase (L3 → L4 Sky Deck)',
+      roomId: 'upper_deck',
+      floor: 3,
+      pos: [sx, 0, sz],
+      size: [4.45, 8.15, 4.45],
+      rotY: sRotY,
+      color: lowerSpiral?.color || '#e6ecf0',
+      accentColor: lowerSpiral?.accentColor || '#353b42',
+      flipped: sFlipped,
     });
   }
 
