@@ -876,21 +876,78 @@ const ItemGeometry: React.FC<{
       );
     }
 
-    case 'bathtub':
+    case 'bathtub': {
+      if (item.id.includes('soaking')) {
+        // Sculpted Freestanding Oval Spa Soaking Tub (with warm teak bath caddy & floor-mounted brushed-brass filler!)
+        const rx = w * 0.48;
+        const rz = d * 0.47;
+        return (
+          <group>
+            {/* Outer sculpted porcelain oval vessel */}
+            <mesh position={[0, h * 0.48, 0]} scale={[rx, 1, rz]} castShadow receiveShadow>
+              <cylinderGeometry args={[1.0, 0.82, h * 0.94, 28]} />
+              <meshStandardMaterial color={c} roughness={0.35} metalness={0.04} />
+              <Edges threshold={26} color={selected ? SELECT_COLOR : INK} />
+            </mesh>
+            {/* Tranquil warm spa water surface */}
+            <mesh position={[0, h * 0.86, 0]} scale={[rx * 0.88, 1, rz * 0.84]}>
+              <cylinderGeometry args={[1.0, 0.95, 0.08, 26]} />
+              <meshStandardMaterial color="#bce0e4" roughness={0.22} metalness={0.08} />
+            </mesh>
+            {/* Slatted Teak Bath Caddy Tray across center of soaking tub */}
+            <PartBox
+              pos={[0.18, h * 0.97, 0]}
+              size={[0.68, 0.07, d * 0.94]}
+              color="#b87642"
+              selected={selected}
+            />
+            {/* Floor-mounted Brushed-Brass Gooseneck Tub Filler behind rim */}
+            <PartBox pos={[-w * 0.32, h * 0.62, -d * 0.44]} size={[0.1, h * 1.24, 0.1]} color="#c99b49" />
+            <PartBox pos={[-w * 0.32, h * 1.22, -d * 0.32]} size={[0.1, 0.09, 0.34]} color="#c99b49" />
+          </group>
+        );
+      }
       return (
         <group>
           <PartBox pos={[0, h / 2, 0]} size={[w, h, d]} color={c} selected={selected} />
           <PartBox pos={[0, h + 0.01, 0]} size={[w - 0.45, 0.06, d - 0.45]} color="#cfe5e8" />
         </group>
       );
+    }
 
-    case 'vanity_sink':
+    case 'vanity_sink': {
+      const isDouble = w >= 3.8;
       return (
         <group>
-          <PartBox pos={[0, h * 0.45, 0]} size={[w, h * 0.9, d]} color={c} selected={selected} />
-          <PartBox pos={[0, h * 0.95, 0]} size={[w + 0.08, h * 0.1, d + 0.08]} color={ac} selected={selected} />
+          {/* Floating walnut spa vanity cabinet */}
+          <PartBox
+            pos={[0, isDouble ? h * 0.54 : h * 0.45, 0]}
+            size={[w, isDouble ? h * 0.68 : h * 0.9, d]}
+            color={c}
+            selected={selected}
+          />
+          <PartBox
+            pos={[0, h * 0.93, 0]}
+            size={[w + 0.08, h * 0.1, d + 0.08]}
+            color={ac}
+            selected={selected}
+          />
+          {isDouble ? (
+            <>
+              {[-w * 0.25, w * 0.25].map((sx, idx) => (
+                <group key={idx} position={[sx, h * 0.99, 0.04]}>
+                  <PartBox pos={[0, 0.03, 0]} size={[w * 0.32, 0.07, d * 0.56]} color="#e3eef0" />
+                  <PartBox pos={[0, 0.22, -d * 0.3]} size={[0.08, 0.36, 0.08]} color="#c99b49" />
+                  <PartBox pos={[0, 0.38, -d * 0.18]} size={[0.08, 0.07, 0.28]} color="#c99b49" />
+                </group>
+              ))}
+            </>
+          ) : (
+            <PartBox pos={[0, h * 0.99, 0.04]} size={[w * 0.55, 0.06, d * 0.55]} color="#e3eef0" />
+          )}
         </group>
       );
+    }
 
     case 'toilet':
       return (

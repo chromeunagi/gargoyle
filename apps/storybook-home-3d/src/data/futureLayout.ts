@@ -97,18 +97,19 @@ export function buildFutureLayout(
 
   // When Laundry-to-Garage Staircase is active, the enclosed stairwell headroom chase occupies
   // the back-West corner of the Dining Room: X = [+8.45 .. +11.6], Z = [-3.1 .. +3.65].
+  // Without a redundant peninsula/barstools, the 6-person family Dining Table sits right in the heart of the Open Kitchen-Dining Great Room!
   const hasLaundryStair = toggles.garageInteriorStair;
   const diningTableX = toggles.openPeninsulaKitchen
     ? hasLaundryStair
-      ? 4.75
-      : 7.4
+      ? 2.4
+      : 3.8
     : hasLaundryStair
     ? 4.2
     : 7.5;
-  const diningTableZ = hasLaundryStair ? 3.8 : 3.0;
+  const diningTableZ = toggles.openPeninsulaKitchen ? 3.5 : hasLaundryStair ? 3.8 : 3.0;
 
   // ============================================================================
-  // 1. OPEN 9' PENINSULA KITCHEN + WEST DINING CLERESTORY WINDOW (LEVEL 2)
+  // 1. OPEN CHEF'S PERIMETER KITCHEN + 6-SEAT DINING TABLE (NO REDUNDANT PENINSULA!)
   // ============================================================================
   if (toggles.openPeninsulaKitchen) {
     const removeKitchenBoxIds = new Set([
@@ -123,29 +124,47 @@ export function buildFutureLayout(
     ]);
     items = items.filter((it) => !removeKitchenBoxIds.has(it.id));
 
-    // Keep East entry foyer drop-zone wall [-11.6 .. -4.8] intact (preserving full front coat wardrobe & slat divider!)
-    // while opening the Kitchen to the Dining & Living Great Room!
+    // Keep East entry foyer drop-zone wall [-11.6 .. -2.8] intact (preserving full front coat wardrobe & Roborock dock!)
+    // while opening the entire perimeter L-Kitchen cleanly to the 6-seat Dining Table!
     items = items.map((it) => {
       if (it.id === 'wall-l2-kitchen-front') {
         return {
           ...it,
-          pos: [-8.2, 0, 8.3],
-          size: [6.8, 7.5, 0.38],
+          pos: [-7.2, 0, 8.3],
+          size: [8.8, 7.5, 0.38],
+        };
+      }
+      if (it.id === 'kit-counter-west') {
+        return {
+          ...it,
+          pos: [-10.5, 0, -0.35],
+          size: [5.1, 2.85, 2.2],
+          rotY: 90,
+        };
+      }
+      if (it.id === 'kit-counter-sink') {
+        return {
+          ...it,
+          label: "8.4' Walnut & Cream Chef's Sink Counter",
+          pos: [-5.1, 0, -1.9],
+          size: [8.4, 2.85, 2.25],
+          rotY: 0,
         };
       }
       if (it.id === 'kit-fridge') {
         return {
           ...it,
-          pos: [-6.2, 0, 6.8],
-          rotY: 0,
+          pos: [-6.1, 0, 6.95],
+          size: [2.8, 6.1, 2.25],
+          rotY: 180,
         };
       }
       if (it.id === 'pantry_tall-my7j3aze') {
         return {
           ...it,
-          pos: [-9.5, 0, 6.9],
+          pos: [-9.5, 0, 7.0],
           size: [3.6, 7.5, 2.1],
-          rotY: 0,
+          rotY: 180,
         };
       }
       if (it.id === 'divider_cubby-my7j5sdo') {
@@ -160,64 +179,62 @@ export function buildFutureLayout(
 
     items.push(
       {
-        id: 'inspo-kit-peninsula',
-        kind: 'counter_island',
-        label: "9' Waterfall Walnut Peninsula",
-        roomId: 'kitchen',
-        floor: 2,
-        pos: [-1.25, 0, 2.4],
-        size: [8.4, 2.88, 2.8],
-        rotY: 90,
-        color: '#f6efe0',
-        accentColor: '#b87642',
-      },
-      {
         id: 'inspo-kit-range-insert',
         kind: 'counter_stove',
-        label: 'Induction Range Insert',
+        label: '36" Pro Induction Range (East Perimeter)',
         roomId: 'kitchen',
         floor: 2,
-        pos: [-1.5, 0.02, 2.4],
-        size: [3.4, 2.89, 2.1],
+        pos: [-10.45, 0.02, -0.35],
+        size: [3.1, 2.89, 2.22],
         rotY: 90,
         color: '#f6efe0',
         accentColor: '#2c2520',
       },
       {
-        id: 'inspo-kit-stool-1',
-        kind: 'barstool',
-        label: 'Oak Counter Stool 1',
-        roomId: 'dining_room',
+        id: 'inspo-kit-coffee-bar',
+        kind: 'counter_straight',
+        label: 'Espresso & Appliance Counter',
+        roomId: 'kitchen',
         floor: 2,
-        pos: [0.75, 0, -0.3],
-        size: [1.3, 2.25, 1.3],
-        rotY: -90,
-        color: '#c98e5b',
-        accentColor: '#f5efe2',
+        pos: [-3.7, 0, 7.05],
+        size: [1.9, 2.85, 2.05],
+        rotY: 180,
+        color: '#f6efe0',
+        accentColor: '#b87642',
       },
       {
-        id: 'inspo-kit-stool-2',
-        kind: 'barstool',
-        label: 'Oak Counter Stool 2',
-        roomId: 'dining_room',
+        id: 'inspo-kit-upper-south',
+        kind: 'cabinet_upper',
+        label: 'Kitchen Upper Dish Cabinets',
+        roomId: 'kitchen',
         floor: 2,
-        pos: [0.75, 0, 2.4],
-        size: [1.3, 2.25, 1.3],
-        rotY: -90,
-        color: '#c98e5b',
-        accentColor: '#f5efe2',
+        pos: [-3.3, 4.9, -2.35],
+        size: [4.6, 2.2, 1.25],
+        rotY: 0,
+        color: '#f6efe0',
+        accentColor: '#b87642',
       },
       {
-        id: 'inspo-kit-stool-3',
-        kind: 'barstool',
-        label: 'Oak Counter Stool 3',
+        id: 'inspo-dining-chair-5',
+        kind: 'chair',
+        label: 'Dining Head Chair (South)',
         roomId: 'dining_room',
         floor: 2,
-        pos: [0.75, 0, 5.1],
-        size: [1.3, 2.25, 1.3],
-        rotY: -90,
+        pos: [diningTableX, 0, diningTableZ - 3.85],
+        size: [1.4, 2.5, 1.4],
+        rotY: 0,
         color: '#c98e5b',
-        accentColor: '#f5efe2',
+      },
+      {
+        id: 'inspo-dining-chair-6',
+        kind: 'chair',
+        label: 'Dining Head Chair (North)',
+        roomId: 'dining_room',
+        floor: 2,
+        pos: [diningTableX, 0, diningTableZ + 3.85],
+        size: [1.4, 2.5, 1.4],
+        rotY: 180,
+        color: '#c98e5b',
       },
       {
         id: 'inspo-win-l2-west-clerestory',
@@ -234,23 +251,25 @@ export function buildFutureLayout(
     );
   }
 
-  // Position Dining Table & Chairs cleanly for active combination of Peninsula & Laundry Stair chase
+  // Position 6-Seat Family Dining Table & Chairs cleanly in the heart of the Open Kitchen / Dining Room
   if (toggles.openPeninsulaKitchen || toggles.garageInteriorStair) {
+    const tableLen = toggles.openPeninsulaKitchen ? 6.6 : 5.8;
+    const chairSpreadZ = toggles.openPeninsulaKitchen ? 1.7 : 1.5;
     items = items.map((it) => {
       if (it.id === 'dining-table') {
-        return { ...it, pos: [diningTableX, 0, diningTableZ], size: [3.8, 2.4, 5.8], rotY: 0 };
+        return { ...it, pos: [diningTableX, 0, diningTableZ], size: [3.8, 2.45, tableLen], rotY: 0 };
       }
       if (it.id === 'dining-chair-1') {
-        return { ...it, pos: [diningTableX - 2.2, 0, diningTableZ - 1.5], rotY: 90 };
+        return { ...it, pos: [diningTableX - 2.25, 0, diningTableZ - chairSpreadZ], rotY: 90 };
       }
       if (it.id === 'dining-chair-2') {
-        return { ...it, pos: [diningTableX - 2.2, 0, diningTableZ + 1.5], rotY: 90 };
+        return { ...it, pos: [diningTableX - 2.25, 0, diningTableZ + chairSpreadZ], rotY: 90 };
       }
       if (it.id === 'dining-chair-3') {
-        return { ...it, pos: [diningTableX + 2.2, 0, diningTableZ - 1.5], rotY: -90 };
+        return { ...it, pos: [diningTableX + 2.25, 0, diningTableZ - chairSpreadZ], rotY: -90 };
       }
       if (it.id === 'dining-chair-4') {
-        return { ...it, pos: [diningTableX + 2.2, 0, diningTableZ + 1.5], rotY: -90 };
+        return { ...it, pos: [diningTableX + 2.25, 0, diningTableZ + chairSpreadZ], rotY: -90 };
       }
       return it;
     });
@@ -590,15 +609,15 @@ export function buildFutureLayout(
         rotY: 0,
         color: '#fff7ea',
       },
-      // Continuous West Hall Wall sealing off Kids' Hall Bath + Master-Only En-Suite Bath (x = 4.8, z = -22.6 .. -7.2)
+      // Continuous West Wall sealing off Kids' Hall Bath (z = -22.6..-13.6) + Clara's Expanded Spa Master En-Suite (z = -13.6..-4.2)
       {
         id: 'inspo-wall-l3-baths-east',
         kind: 'wall_interior',
-        label: 'Upstairs Baths Hall Wall',
+        label: 'Upstairs Baths & Spa En-Suite Wall',
         roomId: 'upstairs_bath',
         floor: 3,
-        pos: [4.8, 0, -14.9],
-        size: [15.4, 7.5, 0.38],
+        pos: [4.8, 0, -13.4],
+        size: [18.4, 7.5, 0.38],
         rotY: 90,
         color: '#fff7ea',
       },
@@ -636,27 +655,27 @@ export function buildFutureLayout(
         rotY: 90,
         color: '#f2ece1',
       },
-      // Central Walk-Out Gallery Hall West Wall (x = +1.0, z = -7.2 .. +12.0)
+      // Central Walk-Out Gallery Hall West Wall (x = +0.8, z = -7.2 .. +12.0, giving 4.0' wide Master Walk-In Dressing Gallery!)
       {
         id: 'inspo-wall-l3-gallery-west',
         kind: 'wall_interior',
         label: 'Master Suite Gallery Wall',
         roomId: 'bedroom',
         floor: 3,
-        pos: [1.0, 0, 2.4],
+        pos: [0.8, 0, 2.4],
         size: [19.2, 7.5, 0.38],
         rotY: 90,
         color: '#fff7ea',
       },
-      // Master Suite South Entry Wall (z = -7.2, x = +1.0 .. +4.8) + Master Suite Entry Door
+      // Master Suite South Entry Wall (z = -7.2, x = +0.8 .. +4.8) + Master Suite Entry Door
       {
         id: 'inspo-wall-l3-master-entry',
         kind: 'wall_interior',
         label: 'Master Suite Entry Wall',
         roomId: 'bedroom',
         floor: 3,
-        pos: [2.9, 0, -7.2],
-        size: [3.8, 7.5, 0.38],
+        pos: [2.8, 0, -7.2],
+        size: [4.0, 7.5, 0.38],
         rotY: 0,
         color: '#fff7ea',
       },
@@ -666,19 +685,19 @@ export function buildFutureLayout(
         label: 'Master Suite Entry Door',
         roomId: 'bedroom',
         floor: 3,
-        pos: [2.9, 0, -7.2],
-        size: [2.6, 6.8, 0.5],
+        pos: [3.35, 0, -7.2],
+        size: [2.5, 6.8, 0.5],
         rotY: 0,
         color: '#f2ece1',
       },
-      // Private Master-Only En-Suite Bathroom North Wall (z = -7.2, x = +4.8 .. +11.6) + Private En-Suite Door!
+      // Clara's Spa Master En-Suite North Wall (z = -4.2, x = +4.8 .. +11.6) + Private En-Suite Door off Walk-In Dressing Gallery!
       {
         id: 'inspo-wall-l3-ensuite-north',
         kind: 'wall_interior',
-        label: 'Master-Only En-Suite Wall',
+        label: "Clara's Spa En-Suite North Wall",
         roomId: 'upstairs_bath',
         floor: 3,
-        pos: [8.2, 0, -7.2],
+        pos: [8.2, 0, -4.2],
         size: [6.8, 7.5, 0.38],
         rotY: 0,
         color: '#fff7ea',
@@ -686,12 +705,12 @@ export function buildFutureLayout(
       {
         id: 'inspo-door-l3-ensuite',
         kind: 'door_single',
-        label: 'Private Master En-Suite Door',
+        label: 'Private Spa Master En-Suite Door',
         roomId: 'upstairs_bath',
         floor: 3,
-        pos: [6.3, 0, -7.2],
+        pos: [4.8, 0, -5.7],
         size: [2.4, 6.8, 0.5],
-        rotY: 0,
+        rotY: 90,
         color: '#f2ece1',
       },
 
@@ -750,8 +769,8 @@ export function buildFutureLayout(
         label: 'Gallery Hall Rooftop Terrace Door',
         roomId: 'upper_deck',
         floor: 3,
-        pos: [-0.6, 0, 12.0],
-        size: [2.8, 6.8, 0.55],
+        pos: [-0.7, 0, 12.0],
+        size: [2.6, 6.8, 0.55],
         rotY: 0,
         flipped: false,
         color: '#a7d2db',
@@ -763,7 +782,7 @@ export function buildFutureLayout(
         label: 'Master Suite Bay-Terrace Glass Sliders',
         roomId: 'bedroom',
         floor: 3,
-        pos: [5.3, 0, 12.0],
+        pos: [5.2, 0, 12.0],
         size: [5.8, 6.8, 0.55],
         rotY: 0,
         color: '#a7d2db',
@@ -775,10 +794,22 @@ export function buildFutureLayout(
         label: 'Master Suite West Clerestory Window',
         roomId: 'bedroom',
         floor: 3,
-        pos: [11.8, 5.2, 2.8],
-        size: [6.4, 1.55, 0.56],
+        pos: [11.8, 5.2, 5.0],
+        size: [6.0, 1.55, 0.56],
         rotY: 90,
         color: '#a7d2db',
+        accentColor: '#fff7ea',
+      },
+      {
+        id: 'inspo-win-l3-ensuite-west',
+        kind: 'window_transom',
+        label: "Clara's Soaking Tub Frosted Clerestory Window",
+        roomId: 'upstairs_bath',
+        floor: 3,
+        pos: [11.8, 5.1, -5.8],
+        size: [4.2, 1.55, 0.56],
+        rotY: 90,
+        color: '#cfe4ea',
         accentColor: '#fff7ea',
       },
 
@@ -921,56 +952,91 @@ export function buildFutureLayout(
         label: 'Gallery Hall Runner',
         roomId: 'upper_deck',
         floor: 3,
-        pos: [-0.6, 0, 2.2],
-        size: [2.0, 0.06, 16.0],
+        pos: [-0.7, 0, 2.2],
+        size: [1.9, 0.06, 16.0],
         rotY: 0,
         color: '#eadbc2',
       },
 
-      // ---- PRIVATE MASTER-ONLY EN-SUITE BATHROOM (6.8' × 6.4', BACK-TO-BACK WET STACK) ----
+      // ---- CLARA'S SPA MASTER EN-SUITE BATHROOM (6.8' × 9.4', FREESTANDING SOAKING TUB + GLASS RAIN SHOWER + DUAL VANITY) ----
       {
-        id: 'inspo-ensuite-tub',
+        id: 'inspo-ensuite-soaking-tub',
         kind: 'bathtub',
-        label: 'Master Walk-In Rain Shower & Soaking Tub',
+        label: "Clara's Sculpted Freestanding Oval Soaking Tub",
         roomId: 'upstairs_bath',
         floor: 3,
-        pos: [8.25, 0, -12.15],
-        size: [6.2, 1.9, 2.35],
+        pos: [9.15, 0, -5.75],
+        size: [4.6, 2.0, 2.4],
         rotY: 0,
-        color: '#f7fbfc',
+        color: '#fbfdfd',
+      },
+      {
+        id: 'inspo-ensuite-mat',
+        kind: 'rug',
+        label: 'Spa Bath Waffle Linen Mat',
+        roomId: 'upstairs_bath',
+        floor: 3,
+        pos: [8.85, 0, -8.0],
+        size: [3.6, 0.05, 1.85],
+        rotY: 0,
+        color: '#efe6d5',
       },
       {
         id: 'inspo-ensuite-vanity',
         kind: 'vanity_sink',
-        label: 'Master Walnut Floating Vanity',
+        label: '50" Dual-Sink Floating Walnut Spa Vanity',
         roomId: 'upstairs_bath',
         floor: 3,
-        pos: [10.6, 0, -9.45],
-        size: [3.1, 2.6, 1.7],
-        rotY: -90,
+        pos: [5.68, 0, -9.2],
+        size: [4.1, 2.65, 1.58],
+        rotY: 90,
         color: '#7c4c2b',
         accentColor: '#ffffff',
       },
       {
         id: 'inspo-ensuite-toilet',
         kind: 'toilet',
-        label: 'Master En-Suite Toilet',
+        label: 'Master Spa Water-Closet Toilet',
         roomId: 'upstairs_bath',
         floor: 3,
-        pos: [5.9, 0, -9.7],
+        pos: [6.4, 0, -12.45],
         size: [1.5, 2.2, 2.0],
-        rotY: 90,
+        rotY: 0,
         color: '#ffffff',
       },
 
-      // ---- FRONT-WEST MASTER SUITE (10.6' × 19.0') ----
+      // ---- FRONT-WEST MASTER SUITE + DUAL WALK-IN / BUILT-IN WARDROBES (12.4 LINEAR FT CLOTHES STORAGE!) ----
+      {
+        id: 'inspo-master-closet-walkin',
+        kind: 'wardrobe_tall',
+        label: "Sam's 6.2' Walk-In Dressing Gallery Wardrobe",
+        roomId: 'bedroom',
+        floor: 3,
+        pos: [1.55, 0, -3.7],
+        size: [6.2, 6.95, 1.35],
+        rotY: 90,
+        color: '#f6efe0',
+        accentColor: '#c98e5b',
+      },
+      {
+        id: 'inspo-master-wardrobe',
+        kind: 'wardrobe_tall',
+        label: "Clara's 6.2' Slatted Oak & Mirror Wardrobe",
+        roomId: 'bedroom',
+        floor: 3,
+        pos: [8.3, 0, -3.22],
+        size: [6.2, 6.95, 1.6],
+        rotY: 0,
+        color: '#d9b583',
+        accentColor: '#b58958',
+      },
       {
         id: 'bed-queen-main',
         kind: 'bed_queen',
         label: 'Master Suite Walnut Bed',
         roomId: 'bedroom',
         floor: 3,
-        pos: [8.2, 0, 2.8],
+        pos: [8.2, 0, 5.0],
         size: [5.6, 2.5, 6.4],
         rotY: -90,
         color: '#7c9273',
@@ -982,7 +1048,7 @@ export function buildFutureLayout(
         label: 'Master North Nightstand',
         roomId: 'bedroom',
         floor: 3,
-        pos: [10.65, 0, 6.4],
+        pos: [10.65, 0, 8.6],
         size: [1.55, 1.45, 1.5],
         rotY: -90,
         color: '#7c4c2b',
@@ -993,22 +1059,10 @@ export function buildFutureLayout(
         label: 'Master South Nightstand',
         roomId: 'bedroom',
         floor: 3,
-        pos: [10.65, 0, -0.8],
+        pos: [10.65, 0, 1.4],
         size: [1.55, 1.45, 1.5],
         rotY: -90,
         color: '#7c4c2b',
-      },
-      {
-        id: 'inspo-master-wardrobe',
-        kind: 'wardrobe_tall',
-        label: 'Master Slatted Oak Wardrobe',
-        roomId: 'bedroom',
-        floor: 3,
-        pos: [9.55, 0, -6.1],
-        size: [3.7, 6.9, 1.75],
-        rotY: 0,
-        color: '#d9b583',
-        accentColor: '#b58958',
       },
       {
         id: 'inspo-master-tv',
@@ -1016,8 +1070,8 @@ export function buildFutureLayout(
         label: 'Master Media & Oak Credenza',
         roomId: 'bedroom',
         floor: 3,
-        pos: [1.85, 0, 2.8],
-        size: [7.0, 4.6, 1.2],
+        pos: [1.55, 0, 5.2],
+        size: [6.2, 4.6, 1.15],
         rotY: 90,
         color: '#dfc298',
         accentColor: '#1b1f26',
@@ -1028,8 +1082,8 @@ export function buildFutureLayout(
         label: 'Master Suite Wool Rug',
         roomId: 'bedroom',
         floor: 3,
-        pos: [6.5, 0, 2.8],
-        size: [8.4, 0.06, 11.0],
+        pos: [6.5, 0, 5.0],
+        size: [8.4, 0.06, 10.2],
         rotY: 0,
         color: '#f4ead8',
       },
@@ -1150,9 +1204,9 @@ export function buildFutureLayout(
 
     // Align Level 3 smart devices cleanly into Master Suite (West) and Sam's Bay-View Sky Office (Front-East)!
     devicePositions['cover.ble_roller_v2_curtain'] = [-6.9, 3.8, 11.68];
-    devicePositions['light.lamp_round_bedroom'] = [10.65, 2.9, 6.4];
-    devicePositions['light.lamp_woven'] = [10.65, 2.5, -0.8];
-    devicePositions['media_player.bedroom_speaker'] = [10.4, 2.4, 2.8];
+    devicePositions['light.lamp_round_bedroom'] = [10.65, 2.9, 8.6];
+    devicePositions['light.lamp_woven'] = [10.65, 2.5, 1.4];
+    devicePositions['media_player.bedroom_speaker'] = [10.4, 2.4, 5.0];
     devicePositions['light.lamp_orb_office'] = [-3.5, 1.36, 10.5];
     devicePositions['light.lamp_mushroom_office'] = [-8.1, 4.05, 10.5];
     devicePositions['light.lamp_donut_office'] = [-11.38, 5.25, 6.1];

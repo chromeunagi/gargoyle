@@ -482,16 +482,16 @@ export const StorybookUI: React.FC = () => {
     },
     {
       key: 'steppedL3AndRoofDeck',
-      title: 'Master Suite (2nd Bath) + Bay Office + L3 Terrace',
+      title: 'Spa Master (Soaking Tub + 2 Closets) + Bay Office',
       badge: '+293 sf • 0.72 FAR',
-      desc: "Master w/ private en-suite bath, Sam's top-floor Bay office, 2 kids' rooms & 269 sf Y=16' walk-out terrace",
+      desc: "Clara's soaking tub + glass rain shower, 12.4' dual wardrobes, Sam's Bay office, 2 kids' rooms & L3 terrace",
       jumpPreset: 'floor3',
     },
     {
       key: 'openPeninsulaKitchen',
-      title: "Open 9' Peninsula Kitchen + Clerestory",
+      title: "Open Chef's Kitchen + 6-Seat Dining Table",
       badge: 'L2 Great Rm',
-      desc: 'Removes boxed x=-0.5 wall for walnut waterfall peninsula, 3 oak stools & West transom',
+      desc: 'Removes boxed kitchen wall & redundant counter bar for airy L-kitchen, 6-person table & West transom',
       jumpPreset: 'floor2',
     },
     {
@@ -3970,9 +3970,9 @@ export const StorybookUI: React.FC = () => {
               <span className="truncate">
                 Inspo:{' '}
                 {inspoPreset === 'forever'
-                  ? 'Forever Home (Master 2nd Bath + Bay Office + Roof Deck)'
+                  ? 'Forever Home (Spa Master + Sky Deck + Bay Office)'
                   : inspoPreset === 'phase1'
-                  ? 'Phase 1 (Peninsula + Laundry→Garage Stair)'
+                  ? 'Phase 1 (Open Dining Kitchen + Garage Stair)'
                   : 'Custom Concept'}
               </span>
             </button>

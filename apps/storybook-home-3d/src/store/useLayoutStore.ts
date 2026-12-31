@@ -815,11 +815,13 @@ const createLayoutStore = () =>
 }));
 
 type LayoutStoreHook = ReturnType<typeof createLayoutStore>;
-const LAYOUT_STORE_GLOBAL_KEY = '__storybook_layout_store_v3__';
+const LAYOUT_STORE_GLOBAL_KEY = '__storybook_layout_store_v4__';
+const PREV_V3_STORE_KEY = '__storybook_layout_store_v3__';
 const PREV_V2_STORE_KEY = '__storybook_layout_store_v2__';
 const LEGACY_LAYOUT_STORE_KEY = '__storybook_layout_store__';
 const globalLayoutScope = globalThis as typeof globalThis & {
   [LAYOUT_STORE_GLOBAL_KEY]?: LayoutStoreHook;
+  [PREV_V3_STORE_KEY]?: LayoutStoreHook;
   [PREV_V2_STORE_KEY]?: LayoutStoreHook;
   [LEGACY_LAYOUT_STORE_KEY]?: LayoutStoreHook;
 };
@@ -836,6 +838,7 @@ function resolveOrUpgradeLayoutStore(): LayoutStoreHook {
   const fresh = createLayoutStore();
   const legacy =
     existing ||
+    globalLayoutScope[PREV_V3_STORE_KEY] ||
     globalLayoutScope[PREV_V2_STORE_KEY] ||
     globalLayoutScope[LEGACY_LAYOUT_STORE_KEY];
   if (legacy) {

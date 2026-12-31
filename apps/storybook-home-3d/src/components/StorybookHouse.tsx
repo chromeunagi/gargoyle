@@ -1757,14 +1757,17 @@ export const StorybookHouse: React.FC<{
           );
         })}
 
-        {/* INSPO / FUTURE: Exposed Walnut Structural Beam & Warm Brass Pendants over 9' Kitchen Peninsula */}
+        {/* INSPO / FUTURE: Exposed Walnut Structural Header Beam & 3 Warm Brass Pendants over 6-Seat Dining Table */}
         {inspoToggles.openPeninsulaKitchen && (
           <group>
             {(showFrontFull || fullWallsInEdit) && (
-              <InkBox pos={[-1.25, 7.28, 2.55]} size={[0.62, 0.56, 11.4]} color="#8d5732" />
+              <InkBox pos={[-0.5, 7.28, 2.55]} size={[0.62, 0.56, 11.4]} color="#8d5732" />
             )}
-            {[-0.2, 2.3, 4.8].map((pz, idx) => (
-              <group key={`pen-pend-${idx}`} position={[-1.25, 5.45, pz]}>
+            {[1.7, 3.5, 5.3].map((pz, idx) => (
+              <group
+                key={`pen-pend-${idx}`}
+                position={[inspoToggles.garageInteriorStair ? 2.4 : 3.8, 5.45, pz]}
+              >
                 <Line
                   points={[
                     [0, 0.18, 0],
@@ -2237,12 +2240,26 @@ export const StorybookHouse: React.FC<{
             <InkBox pos={[0, 0.06, -19.58]} size={[3.44, 0.1, 0.24]} color="#d69c63" />
             <InkBox pos={[3.35, 0.05, -15.05]} size={[2.9, 0.08, 8.9]} color="#b0845b" />
             <InkBox pos={[1.3, 0.05, -8.9]} size={[7.0, 0.08, 3.4]} color="#b0845b" />
-            <InkBox pos={[-0.6, 0.05, 2.3]} size={[3.2, 0.08, 19.0]} color="#b0845b" />
-            {/* Kids' Hall Bathroom (Rear-West) + Private Master-Only En-Suite Bathroom (Mid-West back-to-back wet stack!) */}
+            <InkBox pos={[-0.7, 0.05, 2.3]} size={[3.0, 0.08, 19.0]} color="#b0845b" />
+            {/* Kids' Hall Bathroom (Rear-West) + Clara's Expanded 6.8'×9.4' Spa Master En-Suite (Mid-West) */}
             <InkBox pos={[8.2, 0.05, -18.1]} size={[6.8, 0.08, 9.0]} color={ROOM_FLOOR_COLORS.upstairs_bath} />
-            <InkBox pos={[8.2, 0.05, -10.4]} size={[6.8, 0.08, 6.4]} color="#cfe0dc" />
-            {/* Front-West Bay-View Master Suite (signature rich walnut floor) */}
-            <InkBox pos={[6.3, 0.05, 2.3]} size={[10.6, 0.08, 19.0]} color={ROOM_FLOOR_COLORS.bedroom} />
+            <InkBox pos={[8.2, 0.05, -8.9]} size={[6.8, 0.08, 9.4]} color="#cfe0dc" />
+            {/* Clara's Frameless Glass Walk-In Rain Shower Enclosure (South-West corner of Spa En-Suite!) */}
+            <group>
+              <InkBox pos={[10.05, 0.11, -11.8]} size={[3.05, 0.1, 3.35]} color="#e5dccb" />
+              <InkBox pos={[8.55, 3.25, -11.8]} size={[0.08, 6.3, 3.3]} color="#a7d2db" opacity={0.44} />
+              <InkBox pos={[9.25, 3.25, -10.15]} size={[1.4, 6.3, 0.08]} color="#a7d2db" opacity={0.44} />
+              <InkBox pos={[8.55, 6.42, -11.8]} size={[0.12, 0.1, 3.35]} color="#26292e" />
+              <InkBox pos={[10.95, 6.35, -11.8]} size={[1.15, 0.08, 0.08]} color="#c99b49" />
+              <mesh position={[10.45, 6.26, -11.8]} castShadow>
+                <cylinderGeometry args={[0.42, 0.42, 0.07, 16]} />
+                <meshStandardMaterial color="#c99b49" roughness={0.4} metalness={0.5} />
+                <Edges threshold={24} color={INK} />
+              </mesh>
+            </group>
+            {/* Front-West Master Suite + Walk-In Dressing Gallery (signature rich walnut floor) */}
+            <InkBox pos={[2.8, 0.05, -5.7]} size={[4.0, 0.08, 3.0]} color={ROOM_FLOOR_COLORS.bedroom} />
+            <InkBox pos={[6.2, 0.05, 3.8]} size={[10.8, 0.08, 16.0]} color={ROOM_FLOOR_COLORS.bedroom} />
           </>
         ) : (
           <>
@@ -2343,7 +2360,7 @@ export const StorybookHouse: React.FC<{
         {/* Sculpted 3-blade walnut ceiling fan over bed */}
         <group
           position={
-            inspoToggles.steppedL3AndRoofDeck ? [6.6, 7.05, 2.8] : [-6.7, 7.05, -7.8]
+            inspoToggles.steppedL3AndRoofDeck ? [6.6, 7.05, 5.0] : [-6.7, 7.05, -7.8]
           }
         >
           <mesh position={[0, 0.22, 0]}>
