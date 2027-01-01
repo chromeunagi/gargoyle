@@ -24,7 +24,7 @@ export interface InspoToggles {
   openPeninsulaKitchen: boolean;
   /** Dry indoor 13-step Laundry/Mudroom-to-Garage Staircase (West wall into rear-right of garage) + NACS EV Charger */
   garageInteriorStair: boolean;
-  /** Split-level rear: Glass-Pocket Kids' Playroom/Den (8.2' patio glass) + Dedicated Grandparents/Guest Suite */
+  /** Split-level rear: Interior glass playroom sightline door (keeps existing patio slider!), guest suite & DIY balcony planters */
   gardenPlayroomAndWfh: boolean;
 }
 
@@ -327,14 +327,7 @@ export function buildFutureLayout(
     items = items.filter((it) => it.id !== 'door-l2-dog');
 
     items = items.map((it) => {
-      // Widen Guest Room rear garden window for bright Grandparents / Guest Suite
-      if (it.id === 'win-l2-guest-rear') {
-        return {
-          ...it,
-          pos: [-6.6, 2.2, -22.8],
-          size: [5.8, 3.5, 0.56],
-        };
-      }
+      // Keep existing Guest rear window (win-l2-guest-rear) & existing 5.4' backyard sliding glass door (door-l2-backdeck) 100% untouched — zero exterior stucco wall demo!
       if (it.id === 'guest-daybed') {
         return {
           ...it,
@@ -344,15 +337,6 @@ export function buildFutureLayout(
           rotY: 90,
           color: '#8fb096',
           accentColor: '#c98e5b',
-        };
-      }
-      // Upgrade Dog Room backyard slider to an 8.2' Multi-Slide Indoor-Outdoor Glass Wall
-      if (it.id === 'door-l2-backdeck') {
-        return {
-          ...it,
-          label: "8.2' Multi-Slide Patio Glass Wall",
-          pos: [6.8, 0, -22.8],
-          size: [8.2, 6.8, 0.55],
         };
       }
       if (it.id === 'dog-bed-pup') {

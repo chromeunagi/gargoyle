@@ -503,9 +503,9 @@ export const StorybookUI: React.FC = () => {
     },
     {
       key: 'gardenPlayroomAndWfh',
-      title: 'Garden Playroom + Grandparents Guest Suite',
-      badge: "8.2' Sliders",
-      desc: 'Double glass pocket playroom/den opening to yard + private downstairs guest suite',
+      title: 'Playroom Sightline + Guest Flex + DIY Balcony Garden',
+      badge: 'DIY + Pocket Door',
+      desc: 'Keeps existing backyard slider! Swaps interior playroom door to glass + guest suite & DIY balcony planters',
       jumpPreset: 'floor2',
     },
   ];
