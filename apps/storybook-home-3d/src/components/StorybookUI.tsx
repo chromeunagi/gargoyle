@@ -489,9 +489,9 @@ export const StorybookUI: React.FC = () => {
     },
     {
       key: 'openPeninsulaKitchen',
-      title: "Open Chef's Kitchen + 6-Seat Dining Table",
-      badge: 'L2 Great Rm',
-      desc: 'Removes boxed kitchen wall & redundant counter bar for airy L-kitchen, 6-person table & West transom',
+      title: 'Kitchen Finish Refresh + 6-Seat Dining',
+      badge: 'As-Is Layout',
+      desc: 'Keeps existing kitchen walls/layout intact — upgrades walnut/cream finishes, induction top & 6-seat dining',
       jumpPreset: 'floor2',
     },
     {
@@ -548,28 +548,33 @@ export const StorybookUI: React.FC = () => {
           </div>
         </div>
 
-        {/* 3 Instant Architectural Presets */}
+        {/* 4 Phased Architectural Presets */}
         <div className="space-y-1.5">
           <div className="text-[10px] font-bold uppercase tracking-wider text-[#6e5d4f]">
-            Concept Presets (Never Overwrites Real Layout)
+            Phased Build Roadmap (Tap to Render Each Phase in 3D)
           </div>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
             {(
               [
                 {
                   id: 'off',
-                  title: 'Current Home',
+                  title: 'Current',
                   sub: 'Live 1,650 sf',
                 },
                 {
                   id: 'phase1',
-                  title: 'Phase 1 Flow',
-                  sub: 'Kitchen + Stair',
+                  title: 'Phase 1',
+                  sub: 'Stair + Finishes',
+                },
+                {
+                  id: 'phase2',
+                  title: 'Phase 2',
+                  sub: '4BR + Spa Bath',
                 },
                 {
                   id: 'forever',
-                  title: 'Forever Home',
-                  sub: '2 Kids + Roof Deck',
+                  title: 'Phase 3',
+                  sub: '+ L4 Sky Deck',
                 },
               ] as const
             ).map((p) => {
@@ -582,6 +587,8 @@ export const StorybookUI: React.FC = () => {
                     setInspoPreset(p.id);
                     if (p.id === 'forever') {
                       setFocusPreset('skydeck');
+                    } else if (p.id === 'phase2') {
+                      setFocusPreset('floor3');
                     } else if (p.id === 'phase1') {
                       setFocusPreset('floor2', { preserveOrbit: true });
                     } else if (focusPreset === 'roofdeck' || focusPreset === 'skydeck') {
@@ -3970,9 +3977,11 @@ export const StorybookUI: React.FC = () => {
               <span className="truncate">
                 Inspo:{' '}
                 {inspoPreset === 'forever'
-                  ? 'Forever Home (Spa Master + Sky Deck + Bay Office)'
+                  ? 'Phase 3 • Forever Home (+ L4 Sky Deck)'
+                  : inspoPreset === 'phase2'
+                  ? 'Phase 2 (4BR Upstairs + Spa Master)'
                   : inspoPreset === 'phase1'
-                  ? 'Phase 1 (Open Dining Kitchen + Garage Stair)'
+                  ? 'Phase 1 (Finish Refresh + Garage Stair)'
                   : 'Custom Concept'}
               </span>
             </button>

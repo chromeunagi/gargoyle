@@ -1,7 +1,7 @@
 import type { RoomZone } from './devices';
 import type { HangingLightStrand, LayoutItem } from './defaultLayout';
 
-export type InspoPresetId = 'off' | 'phase1' | 'forever' | 'custom';
+export type InspoPresetId = 'off' | 'phase1' | 'phase2' | 'forever' | 'custom';
 
 export interface InspoToggles {
   /**
@@ -20,7 +20,7 @@ export interface InspoToggles {
    * - Extended 2-story rear-East spiral staircase (Y = 16' -> 24.15') + cantilevered arrival bridge
    */
   skyDeckOnL3: boolean;
-  /** Removes Level 2 x=-0.5 Kitchen box wall -> 9' Waterfall Peninsula + 3 Oak Barstools + West Clerestory */
+  /** Cosmetic Kitchen Finish Refresh (keeps existing walls, archway & layout 100% intact) + 6-Seat Dining Table */
   openPeninsulaKitchen: boolean;
   /** Dry indoor 13-step Laundry/Mudroom-to-Garage Staircase (West wall into rear-right of garage) + NACS EV Charger */
   garageInteriorStair: boolean;
@@ -41,7 +41,14 @@ export const INSPO_PRESET_TOGGLES: Record<Exclude<InspoPresetId, 'custom'>, Insp
     skyDeckOnL3: false,
     openPeninsulaKitchen: true,
     garageInteriorStair: true,
-    gardenPlayroomAndWfh: false,
+    gardenPlayroomAndWfh: true,
+  },
+  phase2: {
+    steppedL3AndRoofDeck: true,
+    skyDeckOnL3: false,
+    openPeninsulaKitchen: true,
+    garageInteriorStair: true,
+    gardenPlayroomAndWfh: true,
   },
   forever: {
     steppedL3AndRoofDeck: true,
@@ -97,81 +104,38 @@ export function buildFutureLayout(
 
   // When Laundry-to-Garage Staircase is active, the enclosed stairwell headroom chase occupies
   // the back-West corner of the Dining Room: X = [+8.45 .. +11.6], Z = [-3.1 .. +3.65].
-  // Without a redundant peninsula/barstools, the 6-person family Dining Table sits right in the heart of the Open Kitchen-Dining Great Room!
+  // The existing Kitchen walls (x = -0.5) & layout stay 100% intact, with the 6-seat Dining Table centered in the Dining Room!
   const hasLaundryStair = toggles.garageInteriorStair;
-  const diningTableX = toggles.openPeninsulaKitchen
-    ? hasLaundryStair
-      ? 2.4
-      : 3.8
-    : hasLaundryStair
-    ? 4.2
-    : 7.5;
-  const diningTableZ = toggles.openPeninsulaKitchen ? 3.5 : hasLaundryStair ? 3.8 : 3.0;
+  const diningTableX = hasLaundryStair ? 4.1 : 6.2;
+  const diningTableZ = toggles.openPeninsulaKitchen || hasLaundryStair ? 4.1 : 3.0;
 
   // ============================================================================
-  // 1. OPEN CHEF'S PERIMETER KITCHEN + 6-SEAT DINING TABLE (NO REDUNDANT PENINSULA!)
+  // 1. COSMETIC KITCHEN FINISH REFRESH (EXISTING LAYOUT AS-IS!) + 6-SEAT DINING
   // ============================================================================
   if (toggles.openPeninsulaKitchen) {
-    const removeKitchenBoxIds = new Set([
-      'wall_interior-my6ypa4j',
-      'wall_interior-my6ypu67',
-      'open-l2-kitchen-entry',
-      'counter_straight-my7j3ucu',
-      'pantry_tall-my7j2sh7',
-      'kit-peninsula-stove',
-      'kit-stool-1',
-      'kit-stool-2',
-    ]);
-    items = items.filter((it) => !removeKitchenBoxIds.has(it.id));
+    // Keep ALL existing kitchen walls, archway, counters, fridge & pantries in their exact places!
+    // Only clean up legacy stools if present and refresh all cabinet/counter finishes to warm walnut & alabaster cream.
+    const removeLegacyStoolIds = new Set(['kit-peninsula-stove', 'kit-stool-1', 'kit-stool-2']);
+    items = items.filter((it) => !removeLegacyStoolIds.has(it.id));
 
-    // Keep East entry foyer drop-zone wall [-11.6 .. -2.8] intact (preserving full front coat wardrobe & Roborock dock!)
-    // while opening the entire perimeter L-Kitchen cleanly to the 6-seat Dining Table!
     items = items.map((it) => {
-      if (it.id === 'wall-l2-kitchen-front') {
+      if (
+        it.id === 'kit-counter-west' ||
+        it.id === 'kit-counter-sink' ||
+        it.id === 'counter_straight-my7j3ucu' ||
+        it.id === 'pantry_tall-my7j2sh7' ||
+        it.id === 'pantry_tall-my7j3aze'
+      ) {
         return {
           ...it,
-          pos: [-7.2, 0, 8.3],
-          size: [8.8, 7.5, 0.38],
-        };
-      }
-      if (it.id === 'kit-counter-west') {
-        return {
-          ...it,
-          pos: [-10.5, 0, -0.35],
-          size: [5.1, 2.85, 2.2],
-          rotY: 90,
-        };
-      }
-      if (it.id === 'kit-counter-sink') {
-        return {
-          ...it,
-          label: "8.4' Walnut & Cream Chef's Sink Counter",
-          pos: [-5.1, 0, -1.9],
-          size: [8.4, 2.85, 2.25],
-          rotY: 0,
+          color: '#f6efe0',
+          accentColor: '#b87642',
         };
       }
       if (it.id === 'kit-fridge') {
         return {
           ...it,
-          pos: [-6.1, 0, 6.95],
-          size: [2.8, 6.1, 2.25],
-          rotY: 180,
-        };
-      }
-      if (it.id === 'pantry_tall-my7j3aze') {
-        return {
-          ...it,
-          pos: [-9.5, 0, 7.0],
-          size: [3.6, 7.5, 2.1],
-          rotY: 180,
-        };
-      }
-      if (it.id === 'divider_cubby-my7j5sdo') {
-        return {
-          ...it,
-          pos: [-3.2, 0, 9.4],
-          size: [3.0, 2.2, 1.25],
+          color: '#dfe5ea',
         };
       }
       return it;
@@ -181,38 +145,14 @@ export function buildFutureLayout(
       {
         id: 'inspo-kit-range-insert',
         kind: 'counter_stove',
-        label: '36" Pro Induction Range (East Perimeter)',
+        label: 'Flush Induction Cooktop Upgrade (In-Place)',
         roomId: 'kitchen',
         floor: 2,
-        pos: [-10.45, 0.02, -0.35],
-        size: [3.1, 2.89, 2.22],
+        pos: [-10.45, 0.02, 1.0],
+        size: [3.1, 2.82, 2.18],
         rotY: 90,
         color: '#f6efe0',
         accentColor: '#2c2520',
-      },
-      {
-        id: 'inspo-kit-coffee-bar',
-        kind: 'counter_straight',
-        label: 'Espresso & Appliance Counter',
-        roomId: 'kitchen',
-        floor: 2,
-        pos: [-3.7, 0, 7.05],
-        size: [1.9, 2.85, 2.05],
-        rotY: 180,
-        color: '#f6efe0',
-        accentColor: '#b87642',
-      },
-      {
-        id: 'inspo-kit-upper-south',
-        kind: 'cabinet_upper',
-        label: 'Kitchen Upper Dish Cabinets',
-        roomId: 'kitchen',
-        floor: 2,
-        pos: [-3.3, 4.9, -2.35],
-        size: [4.6, 2.2, 1.25],
-        rotY: 0,
-        color: '#f6efe0',
-        accentColor: '#b87642',
       },
       {
         id: 'inspo-dining-chair-5',
@@ -220,7 +160,7 @@ export function buildFutureLayout(
         label: 'Dining Head Chair (South)',
         roomId: 'dining_room',
         floor: 2,
-        pos: [diningTableX, 0, diningTableZ - 3.85],
+        pos: [diningTableX, 0, diningTableZ - 3.55],
         size: [1.4, 2.5, 1.4],
         rotY: 0,
         color: '#c98e5b',
@@ -231,7 +171,7 @@ export function buildFutureLayout(
         label: 'Dining Head Chair (North)',
         roomId: 'dining_room',
         floor: 2,
-        pos: [diningTableX, 0, diningTableZ + 3.85],
+        pos: [diningTableX, 0, diningTableZ + 3.55],
         size: [1.4, 2.5, 1.4],
         rotY: 180,
         color: '#c98e5b',
@@ -242,8 +182,8 @@ export function buildFutureLayout(
         label: 'West Dining Clerestory Transom',
         roomId: 'dining_room',
         floor: 2,
-        pos: [11.8, 5.2, hasLaundryStair ? 6.2 : 3.0],
-        size: [hasLaundryStair ? 4.8 : 6.8, 1.6, 0.56],
+        pos: [11.8, 5.2, hasLaundryStair ? 6.2 : 4.1],
+        size: [hasLaundryStair ? 4.8 : 6.4, 1.6, 0.56],
         rotY: 90,
         color: '#a7d2db',
         accentColor: '#fff7ea',
@@ -251,25 +191,26 @@ export function buildFutureLayout(
     );
   }
 
-  // Position 6-Seat Family Dining Table & Chairs cleanly in the heart of the Open Kitchen / Dining Room
+  // Position Family Dining Table & Chairs cleanly inside the Dining Room (respecting existing x=-0.5 kitchen wall & x=8.45 stair chase!)
   if (toggles.openPeninsulaKitchen || toggles.garageInteriorStair) {
-    const tableLen = toggles.openPeninsulaKitchen ? 6.6 : 5.8;
-    const chairSpreadZ = toggles.openPeninsulaKitchen ? 1.7 : 1.5;
+    const tableLen = toggles.openPeninsulaKitchen ? 6.0 : 5.8;
+    const chairSpreadZ = 1.55;
+    const chairOffsetX = 2.05;
     items = items.map((it) => {
       if (it.id === 'dining-table') {
-        return { ...it, pos: [diningTableX, 0, diningTableZ], size: [3.8, 2.45, tableLen], rotY: 0 };
+        return { ...it, pos: [diningTableX, 0, diningTableZ], size: [3.6, 2.45, tableLen], rotY: 0 };
       }
       if (it.id === 'dining-chair-1') {
-        return { ...it, pos: [diningTableX - 2.25, 0, diningTableZ - chairSpreadZ], rotY: 90 };
+        return { ...it, pos: [diningTableX - chairOffsetX, 0, diningTableZ - chairSpreadZ], rotY: 90 };
       }
       if (it.id === 'dining-chair-2') {
-        return { ...it, pos: [diningTableX - 2.25, 0, diningTableZ + chairSpreadZ], rotY: 90 };
+        return { ...it, pos: [diningTableX - chairOffsetX, 0, diningTableZ + chairSpreadZ], rotY: 90 };
       }
       if (it.id === 'dining-chair-3') {
-        return { ...it, pos: [diningTableX + 2.25, 0, diningTableZ - chairSpreadZ], rotY: -90 };
+        return { ...it, pos: [diningTableX + chairOffsetX, 0, diningTableZ - chairSpreadZ], rotY: -90 };
       }
       if (it.id === 'dining-chair-4') {
-        return { ...it, pos: [diningTableX + 2.25, 0, diningTableZ + chairSpreadZ], rotY: -90 };
+        return { ...it, pos: [diningTableX + chairOffsetX, 0, diningTableZ + chairSpreadZ], rotY: -90 };
       }
       return it;
     });

@@ -1757,16 +1757,13 @@ export const StorybookHouse: React.FC<{
           );
         })}
 
-        {/* INSPO / FUTURE: Exposed Walnut Structural Header Beam & 3 Warm Brass Pendants over 6-Seat Dining Table */}
+        {/* INSPO / FUTURE: 3 Warm Brass Pendants centered over 6-Seat Dining Table (Kitchen walls stay as-is, 0 structural beam!) */}
         {inspoToggles.openPeninsulaKitchen && (
           <group>
-            {(showFrontFull || fullWallsInEdit) && (
-              <InkBox pos={[-0.5, 7.28, 2.55]} size={[0.62, 0.56, 11.4]} color="#8d5732" />
-            )}
-            {[1.7, 3.5, 5.3].map((pz, idx) => (
+            {[2.4, 4.1, 5.8].map((pz, idx) => (
               <group
                 key={`pen-pend-${idx}`}
-                position={[inspoToggles.garageInteriorStair ? 2.4 : 3.8, 5.45, pz]}
+                position={[inspoToggles.garageInteriorStair ? 4.1 : 6.2, 5.45, pz]}
               >
                 <Line
                   points={[
